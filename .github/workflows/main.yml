@@ -1,0 +1,3209 @@
+╔══════════════════════════════════════════════════════════════╗
+║          PROJECT INSIGHT — COMPLETE SOURCE CODE             ║
+║          Browser-Based Video Editor                         ║
+║          Generated: 2026-04-26 23:49 UTC                   ║
+╚══════════════════════════════════════════════════════════════╝
+
+═══════════════════════════════════════════════════════════════
+  FILE INDEX
+═══════════════════════════════════════════════════════════════
+  src/store/editorStore.ts                                263 lines
+  src/engine/effects.ts                                   165 lines
+  src/engine/keyframes.ts                                 50 lines
+  src/engine/autoEdit.ts                                  166 lines
+  src/engine/renderEngine.ts                              108 lines
+  src/components/editor/VideoPreview.tsx                  229 lines
+  src/components/editor/Timeline.tsx                      189 lines
+  src/components/editor/EffectsPanel.tsx                  161 lines
+  src/components/editor/ColorPanel.tsx                    186 lines
+  src/components/editor/AIPanel.tsx                       148 lines
+  src/components/editor/ExportPanel.tsx                   181 lines
+  src/components/editor/MediaBin.tsx                      170 lines
+  src/components/editor/Waveform.tsx                      129 lines
+  src/components/editor/DebugPanel.tsx                    123 lines
+  src/pages/EditorPage.tsx                                265 lines
+  src/pages/LandingPage.tsx                               129 lines
+  src/App.tsx                                             38 lines
+  src/pages/index.ts                                      6 lines
+  src/main.tsx                                            19 lines
+  src/index.css                                           191 lines
+  package.json                                            96 lines
+  vite.config.ts                                          13 lines
+  tsconfig.json                                           13 lines
+
+
+┌──────────────────────────────────────────────────────────────
+│ FILE: src/store/editorStore.ts
+└──────────────────────────────────────────────────────────────
+
+import { create } from "zustand";
+
+export interface Clip {
+  id: string;
+  src: string;
+  name: string;
+  start: number;
+  end: number;
+  effects: ClipEffects;
+  transition: { type: string; duration: number };
+  keyframes: {
+    brightness: Keyframe[];
+    contrast: Keyframe[];
+    saturation: Keyframe[];
+  };
+}
+
+export interface Keyframe {
+  time: number;
+  value: number;
+}
+
+export interface ClipEffects {
+  brightness: number;
+  contrast: number;
+  saturation: number;
+  sharpness: number;
+  lut: string;
+}
+
+export interface Track {
+  id: string;
+  clips: Clip[];
+}
+
+export interface MediaItem {
+  id: string;
+  url: string;
+  name: string;
+  type: string;
+  duration?: number;
+  thumbnail?: string;
+}
+
+export interface ColorGrading {
+  exposure: number;
+  temperature: number;
+  tint: number;
+  highlights: number;
+  shadows: number;
+}
+
+export interface EditorState {
+  // Video source
+  videoSrc: string;
+  duration: number;
+  currentTime: number;
+  isPlaying: boolean;
+
+  // Global effects
+  brightness: number;
+  contrast: number;
+  saturation: number;
+
+  // Color grading
+  color: ColorGrading;
+
+  // Export settings
+  resolution: string;
+  fps: number;
+  bitrate: number;
+  exportMode: string;
+
+  // Shader effects
+  bloom: boolean;
+  grain: boolean;
+  vignette: boolean;
+  glow: boolean;
+
+  // LUT
+  lut: string;
+
+  // AI features
+  aiUpscale: boolean;
+  removeBg: boolean;
+  trackFace: boolean;
+
+  // Tracks & timeline
+  tracks: Track[];
+
+  // Media bin
+  media: MediaItem[];
+
+  // Performance
+  performanceMode: "high" | "medium" | "low";
+
+  // Debug
+  debugMode: boolean;
+
+  // UI panel
+  activePanel: number;
+
+  // Upscale
+  upscale: number;
+
+  // Export progress
+  exporting: boolean;
+  exportProgress: number;
+
+  // Loading
+  loading: boolean;
+  loadingMessage: string;
+
+  // Project
+  projectName: string;
+
+  // Actions
+  set: (data: Partial<EditorState>) => void;
+  addMedia: (items: MediaItem[]) => void;
+  addClipToTrack: (trackId: string, clip: Clip) => void;
+  removeClipFromTrack: (trackId: string, clipId: string) => void;
+  updateClip: (trackId: string, clipId: string, data: Partial<Clip>) => void;
+  addTrack: () => void;
+  addKeyframe: (trackId: string, clipId: string, property: string, time: number, value: number) => void;
+  reset: () => void;
+}
+
+const defaultState = {
+  videoSrc: "",
+  duration: 0,
+  currentTime: 0,
+  isPlaying: false,
+
+  brightness: 1,
+  contrast: 1,
+  saturation: 1,
+
+  color: {
+    exposure: 1,
+    temperature: 0,
+    tint: 0,
+    highlights: 0,
+    shadows: 0,
+  },
+
+  resolution: "1080",
+  fps: 30,
+  bitrate: 5000,
+  exportMode: "fast",
+
+  bloom: false,
+  grain: false,
+  vignette: false,
+  glow: false,
+
+  lut: "none",
+
+  aiUpscale: false,
+  removeBg: false,
+  trackFace: false,
+
+  tracks: [
+    {
+      id: "track1",
+      clips: [],
+    },
+  ],
+
+  media: [],
+
+  performanceMode: "high" as const,
+
+  debugMode: false,
+
+  activePanel: 0,
+
+  upscale: 0,
+
+  exporting: false,
+  exportProgress: 0,
+
+  loading: false,
+  loadingMessage: "",
+
+  projectName: "Untitled Project",
+};
+
+export const useEditorStore = create<EditorState>((set) => ({
+  ...defaultState,
+
+  set: (data) => set(data),
+
+  addMedia: (items) =>
+    set((state) => ({
+      media: [...state.media, ...items],
+    })),
+
+  addClipToTrack: (trackId, clip) =>
+    set((state) => ({
+      tracks: state.tracks.map((t) =>
+        t.id === trackId ? { ...t, clips: [...t.clips, clip] } : t,
+      ),
+    })),
+
+  removeClipFromTrack: (trackId, clipId) =>
+    set((state) => ({
+      tracks: state.tracks.map((t) =>
+        t.id === trackId
+          ? { ...t, clips: t.clips.filter((c) => c.id !== clipId) }
+          : t,
+      ),
+    })),
+
+  updateClip: (trackId, clipId, data) =>
+    set((state) => ({
+      tracks: state.tracks.map((t) =>
+        t.id === trackId
+          ? {
+              ...t,
+              clips: t.clips.map((c) =>
+                c.id === clipId ? { ...c, ...data } : c,
+              ),
+            }
+          : t,
+      ),
+    })),
+
+  addTrack: () =>
+    set((state) => ({
+      tracks: [
+        ...state.tracks,
+        { id: `track${state.tracks.length + 1}`, clips: [] },
+      ],
+    })),
+
+  addKeyframe: (trackId, clipId, property, time, value) =>
+    set((state) => ({
+      tracks: state.tracks.map((t) =>
+        t.id === trackId
+          ? {
+              ...t,
+              clips: t.clips.map((c) => {
+                if (c.id !== clipId) return c;
+                const kfProp = property as keyof typeof c.keyframes;
+                const existing = c.keyframes[kfProp] || [];
+                const filtered = existing.filter((kf) => Math.abs(kf.time - time) > 0.05);
+                return {
+                  ...c,
+                  keyframes: {
+                    ...c.keyframes,
+                    [kfProp]: [...filtered, { time, value }].sort(
+                      (a, b) => a.time - b.time,
+                    ),
+                  },
+                };
+              }),
+            }
+          : t,
+      ),
+    })),
+
+  reset: () => set(defaultState),
+}));
+
+
+┌──────────────────────────────────────────────────────────────
+│ FILE: src/engine/effects.ts
+└──────────────────────────────────────────────────────────────
+
+/**
+ * Effect engine for Project Insight.
+ * Applies visual effects to a canvas context.
+ */
+
+export interface EffectSettings {
+  brightness: number;
+  contrast: number;
+  saturation: number;
+  bloom: boolean;
+  grain: boolean;
+  vignette: boolean;
+  glow: boolean;
+  lut: string;
+  upscale: number;
+}
+
+/** LUT color presets  */
+export const LUTS: Record<string, (r: number, g: number, b: number) => [number, number, number]> = {
+  none: (r, g, b) => [r, g, b],
+  cinematic: (r, g, b) => [
+    Math.min(255, r * 1.05 + 5),
+    Math.min(255, g * 0.95 - 2),
+    Math.min(255, b * 0.85 - 8),
+  ],
+  "teal-orange": (r, g, b) => [
+    Math.min(255, r * 1.1 + 10),
+    Math.min(255, g * 0.95),
+    Math.min(255, b * 1.15 + 15),
+  ],
+  vintage: (r, g, b) => [
+    Math.min(255, r * 0.93 + 40),
+    Math.min(255, g * 0.88 + 20),
+    Math.min(255, b * 0.78 + 10),
+  ],
+  noir: (r, g, b) => {
+    const gray = r * 0.299 + g * 0.587 + b * 0.114;
+    return [gray * 1.1, gray * 1.05, gray * 1.0];
+  },
+  hdr: (r, g, b) => [
+    Math.min(255, r * 1.2),
+    Math.min(255, g * 1.15),
+    Math.min(255, b * 1.1),
+  ],
+  bleach: (r, g, b) => {
+    const gray = r * 0.299 + g * 0.587 + b * 0.114;
+    return [
+      Math.min(255, (r + gray) / 2 * 1.1),
+      Math.min(255, (g + gray) / 2 * 1.05),
+      Math.min(255, (b + gray) / 2 * 1.0),
+    ];
+  },
+  cool: (r, g, b) => [
+    Math.min(255, r * 0.9),
+    Math.min(255, g * 0.95 + 5),
+    Math.min(255, b * 1.2 + 10),
+  ],
+  warm: (r, g, b) => [
+    Math.min(255, r * 1.15 + 10),
+    Math.min(255, g * 1.05 + 5),
+    Math.min(255, b * 0.85),
+  ],
+};
+
+/** Build CSS filter string from effect settings. */
+export function buildFilterString(settings: EffectSettings): string {
+  const parts: string[] = [];
+  if (settings.brightness !== 1) parts.push(`brightness(${settings.brightness})`);
+  if (settings.contrast !== 1) parts.push(`contrast(${settings.contrast})`);
+  if (settings.saturation !== 1) parts.push(`saturate(${settings.saturation})`);
+  if (settings.glow) parts.push("brightness(1.15)");
+  return parts.length > 0 ? parts.join(" ") : "none";
+}
+
+/** Apply vignette effect on top of the canvas. */
+export function applyVignette(ctx: CanvasRenderingContext2D, w: number, h: number): void {
+  const gradient = ctx.createRadialGradient(w / 2, h / 2, w * 0.3, w / 2, h / 2, w * 0.8);
+  gradient.addColorStop(0, "rgba(0,0,0,0)");
+  gradient.addColorStop(1, "rgba(0,0,0,0.55)");
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, w, h);
+}
+
+/** Apply bloom highlight glow. */
+export function applyBloom(ctx: CanvasRenderingContext2D, w: number, h: number): void {
+  ctx.save();
+  ctx.globalCompositeOperation = "screen";
+  ctx.filter = "blur(20px) brightness(0.5)";
+  ctx.drawImage(ctx.canvas, 0, 0, w, h);
+  ctx.restore();
+}
+
+/** Apply film grain overlay. */
+export function applyGrain(ctx: CanvasRenderingContext2D, w: number, h: number): void {
+  const imageData = ctx.getImageData(0, 0, w, h);
+  const data = imageData.data;
+  const intensity = 25;
+  for (let i = 0; i < data.length; i += 4) {
+    const noise = (Math.random() - 0.5) * intensity;
+    data[i] += noise;
+    data[i + 1] += noise;
+    data[i + 2] += noise;
+  }
+  ctx.putImageData(imageData, 0, 0);
+}
+
+/** Apply LUT color mapping. */
+export function applyLut(ctx: CanvasRenderingContext2D, w: number, h: number, lutName: string): void {
+  if (lutName === "none") return;
+  const lutFn = LUTS[lutName];
+  if (!lutFn) return;
+
+  const imageData = ctx.getImageData(0, 0, w, h);
+  const data = imageData.data;
+  for (let i = 0; i < data.length; i += 4) {
+    const [r, g, b] = lutFn(data[i], data[i + 1], data[i + 2]);
+    data[i] = Math.max(0, Math.min(255, r));
+    data[i + 1] = Math.max(0, Math.min(255, g));
+    data[i + 2] = Math.max(0, Math.min(255, b));
+  }
+  ctx.putImageData(imageData, 0, 0);
+}
+
+/** Apply sharpening pass. */
+export function applySharpen(ctx: CanvasRenderingContext2D, w: number, h: number, strength: number): void {
+  if (strength <= 0) return;
+  const imageData = ctx.getImageData(0, 0, w, h);
+  const data = imageData.data;
+  const copy = new Uint8ClampedArray(data);
+  const kernel = [0, -1, 0, -1, 5, -1, 0, -1, 0];
+  const s = strength;
+
+  for (let y = 1; y < h - 1; y++) {
+    for (let x = 1; x < w - 1; x++) {
+      for (let c = 0; c < 3; c++) {
+        let val = 0;
+        for (let ky = -1; ky <= 1; ky++) {
+          for (let kx = -1; kx <= 1; kx++) {
+            const idx = ((y + ky) * w + (x + kx)) * 4 + c;
+            val += copy[idx] * kernel[(ky + 1) * 3 + (kx + 1)];
+          }
+        }
+        const idx = (y * w + x) * 4 + c;
+        data[idx] = Math.max(0, Math.min(255, copy[idx] + (val - copy[idx]) * s));
+      }
+    }
+  }
+  ctx.putImageData(imageData, 0, 0);
+}
+
+/** Transition: crossfade two frames. */
+export function crossfade(
+  ctx: CanvasRenderingContext2D,
+  sourceA: HTMLCanvasElement | HTMLVideoElement,
+  sourceB: HTMLCanvasElement | HTMLVideoElement,
+  progress: number,
+  w: number,
+  h: number,
+): void {
+  ctx.globalAlpha = 1 - progress;
+  ctx.drawImage(sourceA, 0, 0, w, h);
+  ctx.globalAlpha = progress;
+  ctx.drawImage(sourceB, 0, 0, w, h);
+  ctx.globalAlpha = 1;
+}
+
+
+┌──────────────────────────────────────────────────────────────
+│ FILE: src/engine/keyframes.ts
+└──────────────────────────────────────────────────────────────
+
+/**
+ * Keyframe interpolation engine for Project Insight.
+ * Provides smooth value interpolation between keyframes with multiple easing modes.
+ */
+
+import type { Keyframe } from "@/store/editorStore";
+
+export type EasingMode = "linear" | "ease-in" | "ease-out" | "ease-in-out";
+
+/** Easing functions */
+const easings: Record<EasingMode, (t: number) => number> = {
+  linear: (t) => t,
+  "ease-in": (t) => t * t,
+  "ease-out": (t) => t * (2 - t),
+  "ease-in-out": (t) => (t < 0.5 ? 2 * t * t : -1 + (4 - 2 * t) * t),
+};
+
+/**
+ * Interpolate a value from keyframes at a given time.
+ * Returns the default value if no keyframes exist.
+ */
+export function interpolateKeyframes(
+  keyframes: Keyframe[],
+  time: number,
+  defaultValue: number,
+  easing: EasingMode = "linear",
+): number {
+  if (!keyframes || keyframes.length === 0) return defaultValue;
+  if (keyframes.length === 1) return keyframes[0].value;
+
+  // Before first keyframe
+  if (time <= keyframes[0].time) return keyframes[0].value;
+
+  // After last keyframe
+  if (time >= keyframes[keyframes.length - 1].time)
+    return keyframes[keyframes.length - 1].value;
+
+  // Find surrounding keyframes
+  for (let i = 0; i < keyframes.length - 1; i++) {
+    const a = keyframes[i];
+    const b = keyframes[i + 1];
+    if (time >= a.time && time <= b.time) {
+      const t = (time - a.time) / (b.time - a.time);
+      const easedT = easings[easing](t);
+      return a.value + (b.value - a.value) * easedT;
+    }
+  }
+
+  return defaultValue;
+}
+
+
+┌──────────────────────────────────────────────────────────────
+│ FILE: src/engine/autoEdit.ts
+└──────────────────────────────────────────────────────────────
+
+/**
+ * AI Auto-Edit engine for Project Insight.
+ * Scene detection + motion analysis + smart clip selection + style application.
+ */
+
+export interface ScoredMoment {
+  time: number;
+  score: number;
+}
+
+export interface AutoClip {
+  id: string;
+  start: number;
+  end: number;
+  effects: {
+    brightness: number;
+    contrast: number;
+    vignette: boolean;
+    bloom: boolean;
+  };
+}
+
+/** Sample frames from a video at regular intervals. */
+export async function sampleFrames(
+  video: HTMLVideoElement,
+  sampleRate = 1,
+  resolution = 120,
+): Promise<{ time: number; data: Uint8ClampedArray }[]> {
+  const frames: { time: number; data: Uint8ClampedArray }[] = [];
+  const h = Math.round((resolution * 9) / 16);
+  const canvas = document.createElement("canvas");
+  canvas.width = resolution;
+  canvas.height = h;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return frames;
+
+  for (let t = 0; t < video.duration; t += sampleRate) {
+    video.currentTime = t;
+    await new Promise((r) => setTimeout(r, 50));
+    ctx.drawImage(video, 0, 0, resolution, h);
+    frames.push({
+      time: t,
+      data: new Uint8ClampedArray(ctx.getImageData(0, 0, resolution, h).data),
+    });
+  }
+
+  return frames;
+}
+
+/** Detect scene changes by measuring pixel differences between frames. */
+export function detectScenes(
+  frames: { time: number; data: Uint8ClampedArray }[],
+  threshold = 300000,
+): number[] {
+  const scenes: number[] = [];
+  for (let i = 1; i < frames.length; i++) {
+    let diff = 0;
+    for (let j = 0; j < frames[i].data.length; j += 4) {
+      diff += Math.abs(frames[i].data[j] - frames[i - 1].data[j]);
+    }
+    if (diff > threshold) {
+      scenes.push(frames[i].time);
+    }
+  }
+  return scenes;
+}
+
+/** Measure motion/energy for each frame. */
+export function detectMotion(
+  frames: { time: number; data: Uint8ClampedArray }[],
+): number[] {
+  return frames.map((f, i) => {
+    if (i === 0) return 0;
+    let diff = 0;
+    for (let j = 0; j < f.data.length; j += 4) {
+      diff += Math.abs(f.data[j] - frames[i - 1].data[j]);
+    }
+    return diff;
+  });
+}
+
+/** Score moments based on scene changes and motion. */
+export function scoreMoments(
+  scenes: number[],
+  motion: number[],
+  frames: { time: number; data: Uint8ClampedArray }[],
+): ScoredMoment[] {
+  return frames.map((f, i) => ({
+    time: f.time,
+    score:
+      (motion[i] || 0) +
+      (scenes.includes(f.time) ? 500000 : 0),
+  }));
+}
+
+/** Pick the best clips based on scores. */
+export function pickBestClips(scored: ScoredMoment[], count = 8): AutoClip[] {
+  const sorted = [...scored].sort((a, b) => b.score - a.score);
+  const top = sorted.slice(0, count);
+  return top
+    .sort((a, b) => a.time - b.time)
+    .map((s, i) => ({
+      id: `auto-clip-${i}`,
+      start: Math.max(0, s.time - 1),
+      end: s.time + 2,
+      effects: {
+        brightness: 1,
+        contrast: 1,
+        vignette: false,
+        bloom: false,
+      },
+    }));
+}
+
+/** Style presets for auto-edited clips. */
+export const STYLE_PRESETS: Record<
+  string,
+  { brightness: number; contrast: number; vignette: boolean; bloom: boolean }
+> = {
+  cinematic: { brightness: 1.1, contrast: 1.3, vignette: true, bloom: true },
+  energetic: { brightness: 1.2, contrast: 1.15, vignette: false, bloom: true },
+  moody: { brightness: 0.9, contrast: 1.4, vignette: true, bloom: false },
+  clean: { brightness: 1, contrast: 1.1, vignette: false, bloom: false },
+};
+
+/** Apply a style preset to clips. */
+export function applyStylePreset(
+  clips: AutoClip[],
+  style: string,
+): AutoClip[] {
+  const preset = STYLE_PRESETS[style] || STYLE_PRESETS.cinematic;
+  return clips.map((c) => ({
+    ...c,
+    effects: preset,
+  }));
+}
+
+/** Full auto-edit pipeline. */
+export async function runAutoEditPipeline(
+  video: HTMLVideoElement,
+  style = "cinematic",
+  clipCount = 8,
+  onProgress?: (pct: number) => void,
+): Promise<AutoClip[]> {
+  onProgress?.(0);
+  const lowPower = navigator.hardwareConcurrency <= 4;
+  const sampleRate = lowPower ? 2 : 1;
+  const resolution = lowPower ? 80 : 120;
+
+  onProgress?.(10);
+  const frames = await sampleFrames(video, sampleRate, resolution);
+  onProgress?.(50);
+
+  const scenes = detectScenes(frames);
+  const motion = detectMotion(frames);
+  onProgress?.(70);
+
+  const scored = scoreMoments(scenes, motion, frames);
+  const clips = pickBestClips(scored, clipCount);
+  onProgress?.(90);
+
+  const styled = applyStylePreset(clips, style);
+  onProgress?.(100);
+
+  return styled;
+}
+
+
+┌──────────────────────────────────────────────────────────────
+│ FILE: src/engine/renderEngine.ts
+└──────────────────────────────────────────────────────────────
+
+/**
+ * Render engine for Project Insight.
+ * Manages the canvas rendering loop, applies effects, and handles playback.
+ */
+
+import type { EditorState } from "@/store/editorStore";
+import { applyBloom, applyGrain, applyLut, applySharpen, applyVignette, buildFilterString } from "./effects";
+
+/** Render a single frame to the canvas. */
+export function renderFrame(
+  ctx: CanvasRenderingContext2D,
+  video: HTMLVideoElement,
+  state: EditorState,
+  w: number,
+  h: number,
+): void {
+  // Clear
+  ctx.clearRect(0, 0, w, h);
+
+  // Apply CSS filters (brightness, contrast, saturation)
+  ctx.filter = buildFilterString({
+    brightness: state.brightness,
+    contrast: state.contrast,
+    saturation: state.saturation,
+    bloom: state.bloom,
+    grain: state.grain,
+    vignette: state.vignette,
+    glow: state.glow,
+    lut: state.lut,
+    upscale: state.upscale,
+  });
+
+  // Draw video frame
+  ctx.drawImage(video, 0, 0, w, h);
+
+  // Reset filter for overlays
+  ctx.filter = "none";
+
+  // Apply LUT color mapping
+  if (state.lut !== "none") {
+    applyLut(ctx, w, h, state.lut);
+  }
+
+  // Apply cinematic effects
+  if (state.bloom) applyBloom(ctx, w, h);
+  if (state.vignette) applyVignette(ctx, w, h);
+  if (state.grain) applyGrain(ctx, w, h);
+
+  // Apply sharpening
+  if (state.upscale > 0) {
+    applySharpen(ctx, w, h, state.upscale);
+  }
+}
+
+/** FPS-locked render loop. */
+export function createRenderLoop(
+  canvas: HTMLCanvasElement,
+  video: HTMLVideoElement,
+  getState: () => EditorState,
+  targetFps = 30,
+): { start: () => void; stop: () => void; getFps: () => number } {
+  let running = false;
+  let lastTime = 0;
+  let frameCount = 0;
+  let fps = 0;
+  let lastFpsTime = 0;
+  let rafId: number;
+
+  const interval = 1000 / targetFps;
+
+  function loop(time: number) {
+    if (!running) return;
+
+    // FPS counter
+    frameCount++;
+    if (time - lastFpsTime >= 1000) {
+      fps = frameCount;
+      frameCount = 0;
+      lastFpsTime = time;
+    }
+
+    // Frame rate limiting
+    if (time - lastTime >= interval) {
+      lastTime = time;
+
+      const ctx = canvas.getContext("2d");
+      if (ctx && video.readyState >= 2) {
+        const state = getState();
+        renderFrame(ctx, video, state, canvas.width, canvas.height);
+      }
+    }
+
+    rafId = requestAnimationFrame(loop);
+  }
+
+  return {
+    start() {
+      running = true;
+      lastFpsTime = performance.now();
+      rafId = requestAnimationFrame(loop);
+    },
+    stop() {
+      running = false;
+      cancelAnimationFrame(rafId);
+    },
+    getFps: () => fps,
+  };
+}
+
+
+┌──────────────────────────────────────────────────────────────
+│ FILE: src/components/editor/VideoPreview.tsx
+└──────────────────────────────────────────────────────────────
+
+import { useEffect, useRef, useCallback, useState } from "react";
+import { useEditorStore } from "@/store/editorStore";
+import { createRenderLoop } from "@/engine/renderEngine";
+import {
+  Play,
+  Pause,
+  SkipBack,
+  SkipForward,
+  Maximize2,
+  Volume2,
+  VolumeX,
+} from "lucide-react";
+
+export function VideoPreview() {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const renderLoopRef = useRef<ReturnType<typeof createRenderLoop> | null>(null);
+  const [muted, setMuted] = useState(false);
+  const [_isFullscreen, setIsFullscreen] = useState(false);
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  const {
+    videoSrc,
+    isPlaying,
+    currentTime,
+    set,
+  } = useEditorStore();
+
+  // Expose video ref globally for other panels
+  useEffect(() => {
+    (window as any).__insightVideo = videoRef.current;
+  }, [videoSrc]);
+
+  // Initialize render loop
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    const video = videoRef.current;
+    if (!canvas || !video) return;
+
+    const loop = createRenderLoop(
+      canvas,
+      video,
+      () => useEditorStore.getState(),
+      30,
+    );
+    renderLoopRef.current = loop;
+    loop.start();
+
+    return () => loop.stop();
+  }, [videoSrc]);
+
+  // Video events
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+
+    const onLoaded = () => {
+      set({
+        duration: video.duration,
+        loading: false,
+      });
+      const canvas = canvasRef.current;
+      if (canvas) {
+        canvas.width = video.videoWidth || 1920;
+        canvas.height = video.videoHeight || 1080;
+      }
+    };
+
+    const onTimeUpdate = () => {
+      set({ currentTime: video.currentTime });
+    };
+
+    const onEnded = () => {
+      set({ isPlaying: false });
+    };
+
+    video.addEventListener("loadedmetadata", onLoaded);
+    video.addEventListener("timeupdate", onTimeUpdate);
+    video.addEventListener("ended", onEnded);
+
+    return () => {
+      video.removeEventListener("loadedmetadata", onLoaded);
+      video.removeEventListener("timeupdate", onTimeUpdate);
+      video.removeEventListener("ended", onEnded);
+    };
+  }, [videoSrc, set]);
+
+  // Play/pause sync
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video || !videoSrc) return;
+    if (isPlaying) {
+      video.play().catch(() => {});
+    } else {
+      video.pause();
+    }
+  }, [isPlaying, videoSrc]);
+
+  const togglePlay = useCallback(() => {
+    set({ isPlaying: !isPlaying });
+  }, [isPlaying, set]);
+
+  const seek = useCallback(
+    (delta: number) => {
+      const video = videoRef.current;
+      if (!video) return;
+      video.currentTime = Math.max(0, Math.min(video.duration, video.currentTime + delta));
+    },
+    [],
+  );
+
+  const toggleFullscreen = useCallback(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    if (!document.fullscreenElement) {
+      el.requestFullscreen().then(() => setIsFullscreen(true));
+    } else {
+      document.exitFullscreen().then(() => setIsFullscreen(false));
+    }
+  }, []);
+
+  const toggleMute = useCallback(() => {
+    const video = videoRef.current;
+    if (video) {
+      video.muted = !video.muted;
+      setMuted(video.muted);
+    }
+  }, []);
+
+  const formatTime = (t: number) => {
+    const m = Math.floor(t / 60);
+    const s = Math.floor(t % 60);
+    const ms = Math.floor((t % 1) * 100);
+    return `${m.toString().padStart(2, "0")}:${s.toString().padStart(2, "0")}.${ms.toString().padStart(2, "0")}`;
+  };
+
+  const duration = useEditorStore((s) => s.duration);
+
+  return (
+    <div ref={containerRef} className="flex flex-col h-full bg-black/90 rounded-lg overflow-hidden border border-white/5">
+      {/* Canvas / Video */}
+      <div className="relative flex-1 flex items-center justify-center bg-black min-h-0">
+        <video
+          ref={videoRef}
+          src={videoSrc || undefined}
+          className="hidden"
+          crossOrigin="anonymous"
+          playsInline
+        />
+
+        {videoSrc ? (
+          <canvas
+            ref={canvasRef}
+            className="max-w-full max-h-full object-contain"
+            style={{ imageRendering: "auto" }}
+          />
+        ) : (
+          <div className="text-zinc-500 text-center p-8">
+            <div className="w-20 h-20 mx-auto mb-4 rounded-2xl bg-zinc-800/50 flex items-center justify-center">
+              <Play className="w-8 h-8 text-zinc-600" />
+            </div>
+            <p className="text-sm font-medium">No video loaded</p>
+            <p className="text-xs text-zinc-600 mt-1">Upload a video or drag from Media Bin</p>
+          </div>
+        )}
+      </div>
+
+      {/* Transport controls */}
+      <div className="flex items-center gap-2 px-3 py-2 bg-zinc-900/95 border-t border-white/5">
+        <span className="text-[11px] text-zinc-400 font-mono w-20">
+          {formatTime(currentTime)}
+        </span>
+
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => seek(-5)}
+            className="p-1.5 rounded hover:bg-white/10 text-zinc-400 hover:text-white transition-colors"
+          >
+            <SkipBack className="w-3.5 h-3.5" />
+          </button>
+
+          <button
+            type="button"
+            onClick={togglePlay}
+            disabled={!videoSrc}
+            className="p-2 rounded-lg bg-white/10 hover:bg-white/20 text-white transition-colors disabled:opacity-30"
+          >
+            {isPlaying ? (
+              <Pause className="w-4 h-4" />
+            ) : (
+              <Play className="w-4 h-4" />
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => seek(5)}
+            className="p-1.5 rounded hover:bg-white/10 text-zinc-400 hover:text-white transition-colors"
+          >
+            <SkipForward className="w-3.5 h-3.5" />
+          </button>
+        </div>
+
+        <span className="text-[11px] text-zinc-500 font-mono w-20">
+          {formatTime(duration)}
+        </span>
+
+        <div className="flex-1" />
+
+        <button
+          type="button"
+          onClick={toggleMute}
+          className="p-1.5 rounded hover:bg-white/10 text-zinc-400 hover:text-white transition-colors"
+        >
+          {muted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
+        </button>
+
+        <button
+          type="button"
+          onClick={toggleFullscreen}
+          className="p-1.5 rounded hover:bg-white/10 text-zinc-400 hover:text-white transition-colors"
+        >
+          <Maximize2 className="w-3.5 h-3.5" />
+        </button>
+      </div>
+    </div>
+  );
+}
+
+
+┌──────────────────────────────────────────────────────────────
+│ FILE: src/components/editor/Timeline.tsx
+└──────────────────────────────────────────────────────────────
+
+import { useRef, useCallback, useState } from "react";
+import { useEditorStore } from "@/store/editorStore";
+import { Plus, Trash2, ChevronDown, ChevronRight, Layers } from "lucide-react";
+import { cn } from "@/lib/utils";
+
+export function Timeline() {
+  const { tracks, duration, currentTime, set, addTrack, removeClipFromTrack } = useEditorStore();
+  const timelineRef = useRef<HTMLDivElement>(null);
+  const [expandedTracks, setExpandedTracks] = useState<Record<string, boolean>>({ track1: true });
+
+  const handleTimelineClick = useCallback(
+    (e: React.MouseEvent<HTMLDivElement>) => {
+      const rect = e.currentTarget.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const pct = x / rect.width;
+      const newTime = pct * duration;
+      set({ currentTime: newTime });
+
+      const video = (window as any).__insightVideo as HTMLVideoElement | undefined;
+      if (video) video.currentTime = newTime;
+    },
+    [duration, set],
+  );
+
+  const toggleTrack = (trackId: string) => {
+    setExpandedTracks((prev) => ({ ...prev, [trackId]: !prev[trackId] }));
+  };
+
+  const playheadPosition = duration > 0 ? (currentTime / duration) * 100 : 0;
+
+  // Time ruler markers
+  const markers: number[] = [];
+  if (duration > 0) {
+    const step = duration > 120 ? 30 : duration > 60 ? 10 : duration > 20 ? 5 : 1;
+    for (let t = 0; t <= duration; t += step) markers.push(t);
+  }
+
+  const formatTime = (t: number) => {
+    const m = Math.floor(t / 60);
+    const s = Math.floor(t % 60);
+    return `${m}:${s.toString().padStart(2, "0")}`;
+  };
+
+  return (
+    <div className="flex flex-col h-full bg-zinc-900/80 rounded-lg border border-white/5 overflow-hidden">
+      {/* Timeline header */}
+      <div className="flex items-center justify-between px-3 py-2 border-b border-white/5 bg-zinc-900/95">
+        <div className="flex items-center gap-2">
+          <Layers className="w-3.5 h-3.5 text-cyan-400" />
+          <span className="text-xs font-semibold text-zinc-300 uppercase tracking-wider">Timeline</span>
+          <span className="text-[10px] text-zinc-600">{tracks.length} tracks</span>
+        </div>
+        <button
+          type="button"
+          onClick={addTrack}
+          className="flex items-center gap-1 text-[10px] text-zinc-400 hover:text-cyan-400 transition-colors px-2 py-1 rounded hover:bg-white/5"
+        >
+          <Plus className="w-3 h-3" />
+          Track
+        </button>
+      </div>
+
+      {/* Time ruler */}
+      {duration > 0 && (
+        <div
+          className="relative h-5 bg-zinc-800/60 border-b border-white/5 cursor-pointer flex-shrink-0"
+          onClick={handleTimelineClick}
+        >
+          {markers.map((t) => (
+            <div
+              key={t}
+              className="absolute top-0 h-full flex flex-col items-center"
+              style={{ left: `${(t / duration) * 100}%` }}
+            >
+              <div className="w-px h-2 bg-zinc-600" />
+              <span className="text-[8px] text-zinc-500 font-mono">
+                {formatTime(t)}
+              </span>
+            </div>
+          ))}
+          {/* Playhead on ruler */}
+          <div
+            className="absolute top-0 h-full w-px bg-cyan-400 z-10"
+            style={{ left: `${playheadPosition}%` }}
+          />
+        </div>
+      )}
+
+      {/* Tracks */}
+      <div className="flex-1 overflow-y-auto min-h-0" ref={timelineRef}>
+        {tracks.map((track, i) => {
+          const isExpanded = expandedTracks[track.id] !== false;
+          return (
+            <div
+              key={track.id}
+              className="border-b border-white/5 last:border-b-0"
+            >
+              {/* Track header */}
+              <div className="flex items-center gap-2 px-3 py-1.5 bg-zinc-800/30 hover:bg-zinc-800/50 transition-colors">
+                <button type="button" onClick={() => toggleTrack(track.id)} className="text-zinc-500">
+                  {isExpanded ? (
+                    <ChevronDown className="w-3 h-3" />
+                  ) : (
+                    <ChevronRight className="w-3 h-3" />
+                  )}
+                </button>
+                <div
+                  className="w-2 h-2 rounded-full"
+                  style={{
+                    backgroundColor: ["#06b6d4", "#f59e0b", "#10b981", "#ef4444", "#8b5cf6"][i % 5],
+                  }}
+                />
+                <span className="text-[11px] text-zinc-400 font-medium">
+                  Track {i + 1}
+                </span>
+                <span className="text-[10px] text-zinc-600 ml-auto">
+                  {track.clips.length} clips
+                </span>
+              </div>
+
+              {/* Track clips */}
+              {isExpanded && (
+                <div
+                  className="relative h-12 bg-zinc-950/40 cursor-pointer"
+                  onClick={handleTimelineClick}
+                >
+                  {/* Playhead line */}
+                  <div
+                    className="absolute top-0 h-full w-px bg-cyan-400 z-10"
+                    style={{ left: `${playheadPosition}%` }}
+                  />
+
+                  {/* Clip blocks */}
+                  {track.clips.map((clip) => {
+                    const startPct = duration > 0 ? (clip.start / duration) * 100 : 0;
+                    const widthPct = duration > 0 ? ((clip.end - clip.start) / duration) * 100 : 10;
+                    const colors = ["bg-cyan-600/50", "bg-amber-600/50", "bg-emerald-600/50", "bg-rose-600/50", "bg-violet-600/50"];
+                    return (
+                      <div
+                        key={clip.id}
+                        className={cn(
+                          "absolute top-1 bottom-1 rounded-md border border-white/10 flex items-center px-2 group",
+                          colors[i % 5],
+                        )}
+                        style={{
+                          left: `${startPct}%`,
+                          width: `${Math.max(widthPct, 1)}%`,
+                          minWidth: 40,
+                        }}
+                      >
+                        <span className="text-[9px] text-white/80 truncate flex-1">
+                          {clip.name}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            removeClipFromTrack(track.id, clip.id);
+                          }}
+                          className="opacity-0 group-hover:opacity-100 p-0.5 hover:bg-red-500/30 rounded transition-all"
+                        >
+                          <Trash2 className="w-2.5 h-2.5 text-red-300" />
+                        </button>
+
+                        {/* Transition indicator */}
+                        {clip.transition.type !== "none" && (
+                          <div className="absolute -left-1 top-0 bottom-0 w-2 bg-gradient-to-r from-white/20 to-transparent rounded-l" />
+                        )}
+                      </div>
+                    );
+                  })}
+
+                  {/* Empty state */}
+                  {track.clips.length === 0 && (
+                    <div className="absolute inset-0 flex items-center justify-center">
+                      <span className="text-[10px] text-zinc-600">
+                        Drag media here or use + button
+                      </span>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+
+┌──────────────────────────────────────────────────────────────
+│ FILE: src/components/editor/EffectsPanel.tsx
+└──────────────────────────────────────────────────────────────
+
+import { useEditorStore } from "@/store/editorStore";
+import { LUTS } from "@/engine/effects";
+import { Slider } from "@/components/ui/slider";
+import { Switch } from "@/components/ui/switch";
+import { Label } from "@/components/ui/label";
+import { Sparkles, RotateCcw } from "lucide-react";
+
+export function EffectsPanel() {
+  const {
+    brightness, contrast, saturation,
+    bloom, grain, vignette, glow,
+    lut, upscale, set,
+  } = useEditorStore();
+
+  const resetEffects = () => {
+    set({
+      brightness: 1, contrast: 1, saturation: 1,
+      bloom: false, grain: false, vignette: false, glow: false,
+      lut: "none", upscale: 0,
+    });
+  };
+
+  return (
+    <div className="flex flex-col gap-4 p-3">
+      {/* Header */}
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-2">
+          <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+          <span className="text-xs font-semibold text-zinc-300 uppercase tracking-wider">Effects</span>
+        </div>
+        <button
+          type="button"
+          onClick={resetEffects}
+          className="text-[10px] text-zinc-500 hover:text-amber-400 transition-colors flex items-center gap-1"
+        >
+          <RotateCcw className="w-2.5 h-2.5" />
+          Reset
+        </button>
+      </div>
+
+      {/* Basic adjustments */}
+      <div className="space-y-3">
+        <h3 className="text-[10px] text-zinc-500 uppercase tracking-wider font-medium">Adjustments</h3>
+
+        <SliderControl
+          label="Brightness"
+          value={brightness}
+          min={0.2}
+          max={2}
+          step={0.01}
+          onChange={(v) => set({ brightness: v })}
+        />
+        <SliderControl
+          label="Contrast"
+          value={contrast}
+          min={0.2}
+          max={2}
+          step={0.01}
+          onChange={(v) => set({ contrast: v })}
+        />
+        <SliderControl
+          label="Saturation"
+          value={saturation}
+          min={0}
+          max={3}
+          step={0.01}
+          onChange={(v) => set({ saturation: v })}
+        />
+        <SliderControl
+          label="Sharpness"
+          value={upscale}
+          min={0}
+          max={1}
+          step={0.05}
+          onChange={(v) => set({ upscale: v })}
+        />
+      </div>
+
+      {/* Cinematic effects */}
+      <div className="space-y-2.5">
+        <h3 className="text-[10px] text-zinc-500 uppercase tracking-wider font-medium">Cinematic</h3>
+
+        <ToggleControl label="Bloom" checked={bloom} onChange={(v) => set({ bloom: v })} />
+        <ToggleControl label="Film Grain" checked={grain} onChange={(v) => set({ grain: v })} />
+        <ToggleControl label="Vignette" checked={vignette} onChange={(v) => set({ vignette: v })} />
+        <ToggleControl label="Glow" checked={glow} onChange={(v) => set({ glow: v })} />
+      </div>
+
+      {/* LUT presets */}
+      <div className="space-y-2">
+        <h3 className="text-[10px] text-zinc-500 uppercase tracking-wider font-medium">Color LUT</h3>
+        <div className="grid grid-cols-3 gap-1">
+          {Object.keys(LUTS).map((name) => (
+            <button
+              key={name}
+              type="button"
+              onClick={() => set({ lut: name })}
+              className={`px-2 py-1.5 rounded text-[10px] font-medium transition-all capitalize
+                ${lut === name
+                  ? "bg-amber-500/20 text-amber-300 border border-amber-500/30"
+                  : "bg-zinc-800/50 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-300 border border-transparent"
+                }`}
+            >
+              {name === "teal-orange" ? "Teal" : name}
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function SliderControl({
+  label,
+  value,
+  min,
+  max,
+  step,
+  onChange,
+}: {
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  step: number;
+  onChange: (v: number) => void;
+}) {
+  return (
+    <div className="space-y-1">
+      <div className="flex items-center justify-between">
+        <Label className="text-[11px] text-zinc-400">{label}</Label>
+        <span className="text-[10px] text-zinc-500 font-mono">{value.toFixed(2)}</span>
+      </div>
+      <Slider
+        value={[value]}
+        min={min}
+        max={max}
+        step={step}
+        onValueChange={([v]) => onChange(v)}
+        className="[&_[data-slot=range]]:bg-amber-500/60 [&_[data-slot=thumb]]:border-amber-500 [&_[data-slot=thumb]]:h-3 [&_[data-slot=thumb]]:w-3"
+      />
+    </div>
+  );
+}
+
+function ToggleControl({
+  label,
+  checked,
+  onChange,
+}: {
+  label: string;
+  checked: boolean;
+  onChange: (v: boolean) => void;
+}) {
+  return (
+    <div className="flex items-center justify-between">
+      <Label className="text-[11px] text-zinc-400">{label}</Label>
+      <Switch checked={checked} onCheckedChange={onChange} className="scale-75" />
+    </div>
+  );
+}
+
+
+┌──────────────────────────────────────────────────────────────
+│ FILE: src/components/editor/ColorPanel.tsx
+└──────────────────────────────────────────────────────────────
+
+import { useEditorStore } from "@/store/editorStore";
+import { Slider } from "@/components/ui/slider";
+import { Label } from "@/components/ui/label";
+import { Palette, RotateCcw } from "lucide-react";
+
+const COLOR_PRESETS = [
+  { name: "Film", exposure: 0.95, temperature: 15, tint: 5, highlights: -10, shadows: 10 },
+  { name: "Punch", exposure: 1.1, temperature: 0, tint: 0, highlights: 20, shadows: -10 },
+  { name: "Moody", exposure: 0.85, temperature: -20, tint: 10, highlights: -15, shadows: 20 },
+  { name: "Warm", exposure: 1.05, temperature: 30, tint: -5, highlights: 5, shadows: 5 },
+  { name: "Cool", exposure: 1, temperature: -25, tint: 5, highlights: 0, shadows: 0 },
+  { name: "Faded", exposure: 1.05, temperature: 10, tint: 0, highlights: -20, shadows: 25 },
+];
+
+export function ColorPanel() {
+  const { color, set } = useEditorStore();
+
+  const updateColor = (key: string, value: number) => {
+    set({ color: { ...color, [key]: value } });
+  };
+
+  const resetColor = () => {
+    set({
+      color: {
+        exposure: 1,
+        temperature: 0,
+        tint: 0,
+        highlights: 0,
+        shadows: 0,
+      },
+    });
+  };
+
+  const applyPreset = (preset: typeof COLOR_PRESETS[0]) => {
+    set({
+      color: {
+        exposure: preset.exposure,
+        temperature: preset.temperature,
+        tint: preset.tint,
+        highlights: preset.highlights,
+        shadows: preset.shadows,
+      },
+    });
+  };
+
+  return (
+    <div className="flex flex-col gap-4 p-3">
+      {/* Header */}
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-2">
+          <Palette className="w-3.5 h-3.5 text-violet-400" />
+          <span className="text-xs font-semibold text-zinc-300 uppercase tracking-wider">Color</span>
+        </div>
+        <button
+          type="button"
+          onClick={resetColor}
+          className="text-[10px] text-zinc-500 hover:text-violet-400 transition-colors flex items-center gap-1"
+        >
+          <RotateCcw className="w-2.5 h-2.5" />
+          Reset
+        </button>
+      </div>
+
+      {/* Color wheels visual */}
+      <div className="grid grid-cols-3 gap-2">
+        <ColorWheel label="Shadows" hue={220} />
+        <ColorWheel label="Midtones" hue={0} />
+        <ColorWheel label="Highlights" hue={40} />
+      </div>
+
+      {/* Sliders */}
+      <div className="space-y-3">
+        <ColorSlider
+          label="Exposure"
+          value={color.exposure}
+          min={0.5}
+          max={1.5}
+          step={0.01}
+          onChange={(v) => updateColor("exposure", v)}
+        />
+        <ColorSlider
+          label="Temperature"
+          value={color.temperature}
+          min={-50}
+          max={50}
+          step={1}
+          onChange={(v) => updateColor("temperature", v)}
+          gradient="from-blue-500 to-orange-500"
+        />
+        <ColorSlider
+          label="Tint"
+          value={color.tint}
+          min={-50}
+          max={50}
+          step={1}
+          onChange={(v) => updateColor("tint", v)}
+          gradient="from-green-500 to-pink-500"
+        />
+        <ColorSlider
+          label="Highlights"
+          value={color.highlights}
+          min={-50}
+          max={50}
+          step={1}
+          onChange={(v) => updateColor("highlights", v)}
+        />
+        <ColorSlider
+          label="Shadows"
+          value={color.shadows}
+          min={-50}
+          max={50}
+          step={1}
+          onChange={(v) => updateColor("shadows", v)}
+        />
+      </div>
+
+      {/* Presets */}
+      <div className="space-y-2">
+        <h3 className="text-[10px] text-zinc-500 uppercase tracking-wider font-medium">Presets</h3>
+        <div className="grid grid-cols-3 gap-1">
+          {COLOR_PRESETS.map((preset) => (
+            <button
+              key={preset.name}
+              type="button"
+              onClick={() => applyPreset(preset)}
+              className="px-2 py-1.5 rounded text-[10px] font-medium bg-zinc-800/50 text-zinc-400 hover:bg-violet-500/20 hover:text-violet-300 border border-transparent hover:border-violet-500/30 transition-all"
+            >
+              {preset.name}
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function ColorWheel({ label, hue }: { label: string; hue: number }) {
+  return (
+    <div className="flex flex-col items-center gap-1">
+      <div
+        className="w-12 h-12 rounded-full border-2 border-zinc-700 opacity-60"
+        style={{
+          background: `conic-gradient(from ${hue}deg, hsl(${hue}, 60%, 50%), hsl(${hue + 60}, 60%, 50%), hsl(${hue + 120}, 60%, 50%), hsl(${hue + 180}, 60%, 50%), hsl(${hue + 240}, 60%, 50%), hsl(${hue + 300}, 60%, 50%), hsl(${hue}, 60%, 50%))`,
+        }}
+      />
+      <span className="text-[9px] text-zinc-500">{label}</span>
+    </div>
+  );
+}
+
+function ColorSlider({
+  label,
+  value,
+  min,
+  max,
+  step,
+  onChange,
+  gradient: _gradient,
+}: {
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  step: number;
+  onChange: (v: number) => void;
+  gradient?: string; // reserved for future track coloring
+}) {
+  return (
+    <div className="space-y-1">
+      <div className="flex items-center justify-between">
+        <Label className="text-[11px] text-zinc-400">{label}</Label>
+        <span className="text-[10px] text-zinc-500 font-mono">
+          {Number.isInteger(value) ? value : value.toFixed(2)}
+        </span>
+      </div>
+      <Slider
+        value={[value]}
+        min={min}
+        max={max}
+        step={step}
+        onValueChange={([v]) => onChange(v)}
+        className="[&_[data-slot=range]]:bg-violet-500/60 [&_[data-slot=thumb]]:border-violet-500 [&_[data-slot=thumb]]:h-3 [&_[data-slot=thumb]]:w-3"
+      />
+    </div>
+  );
+}
+
+
+┌──────────────────────────────────────────────────────────────
+│ FILE: src/components/editor/AIPanel.tsx
+└──────────────────────────────────────────────────────────────
+
+import { useState, useCallback } from "react";
+import { useEditorStore } from "@/store/editorStore";
+import { runAutoEditPipeline, STYLE_PRESETS } from "@/engine/autoEdit";
+import { Switch } from "@/components/ui/switch";
+import { Label } from "@/components/ui/label";
+import { Progress } from "@/components/ui/progress";
+import { Brain, Wand2, Zap, Scan, UserRound } from "lucide-react";
+
+export function AIPanel() {
+  const { aiUpscale, removeBg, trackFace, set, addClipToTrack } = useEditorStore();
+  const [autoEditProgress, setAutoEditProgress] = useState(0);
+  const [autoEditRunning, setAutoEditRunning] = useState(false);
+  const [selectedStyle, setSelectedStyle] = useState("cinematic");
+
+  const runAutoEdit = useCallback(async () => {
+    const video = (window as any).__insightVideo as HTMLVideoElement | undefined;
+    if (!video || !video.src) return;
+
+    setAutoEditRunning(true);
+    setAutoEditProgress(0);
+
+    try {
+      const clips = await runAutoEditPipeline(
+        video,
+        selectedStyle,
+        8,
+        (pct) => setAutoEditProgress(pct),
+      );
+
+      // Add clips to first track
+      for (const clip of clips) {
+        addClipToTrack("track1", {
+          id: clip.id,
+          src: video.src,
+          name: `AI Clip ${clip.start.toFixed(1)}s`,
+          start: clip.start,
+          end: clip.end,
+          effects: {
+            brightness: clip.effects.brightness,
+            contrast: clip.effects.contrast,
+            saturation: 1,
+            sharpness: 0,
+            lut: "none",
+          },
+          transition: { type: "none", duration: 0 },
+          keyframes: { brightness: [], contrast: [], saturation: [] },
+        });
+      }
+    } catch (err) {
+      console.error("Auto edit failed:", err);
+    } finally {
+      setAutoEditRunning(false);
+    }
+  }, [selectedStyle, addClipToTrack]);
+
+  return (
+    <div className="flex flex-col gap-4 p-3">
+      {/* Header */}
+      <div className="flex items-center gap-2">
+        <Brain className="w-3.5 h-3.5 text-cyan-400" />
+        <span className="text-xs font-semibold text-zinc-300 uppercase tracking-wider">AI Tools</span>
+      </div>
+
+      {/* Auto Edit AI */}
+      <div className="space-y-3 p-3 bg-gradient-to-br from-cyan-500/5 to-violet-500/5 rounded-lg border border-cyan-500/10">
+        <div className="flex items-center gap-2">
+          <Wand2 className="w-4 h-4 text-cyan-400" />
+          <span className="text-sm font-semibold text-zinc-200">Auto Edit AI</span>
+        </div>
+        <p className="text-[11px] text-zinc-500">
+          Analyzes your video to detect scenes, motion, and key moments. Automatically selects the best clips and applies cinematic styling.
+        </p>
+
+        {/* Style selection */}
+        <div className="space-y-1.5">
+          <Label className="text-[10px] text-zinc-500 uppercase tracking-wider">Style</Label>
+          <div className="grid grid-cols-2 gap-1">
+            {Object.keys(STYLE_PRESETS).map((style) => (
+              <button
+                key={style}
+                type="button"
+                onClick={() => setSelectedStyle(style)}
+                className={`px-2 py-1.5 rounded text-[10px] font-medium transition-all capitalize
+                  ${selectedStyle === style
+                    ? "bg-cyan-500/20 text-cyan-300 border border-cyan-500/30"
+                    : "bg-zinc-800/50 text-zinc-400 hover:bg-zinc-800 border border-transparent"
+                  }`}
+              >
+                {style}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Progress */}
+        {autoEditRunning && (
+          <div className="space-y-1">
+            <Progress value={autoEditProgress} className="h-1.5" />
+            <p className="text-[10px] text-zinc-500">
+              {autoEditProgress < 50 ? "Sampling frames..." :
+                autoEditProgress < 70 ? "Detecting scenes..." :
+                autoEditProgress < 90 ? "Scoring moments..." : "Building timeline..."}
+            </p>
+          </div>
+        )}
+
+        <button
+          type="button"
+          onClick={runAutoEdit}
+          disabled={autoEditRunning}
+          className="w-full py-2 rounded-lg bg-gradient-to-r from-cyan-600 to-violet-600 hover:from-cyan-500 hover:to-violet-500 text-white text-xs font-semibold disabled:opacity-40 transition-all flex items-center justify-center gap-2"
+        >
+          <Zap className="w-3.5 h-3.5" />
+          {autoEditRunning ? "Analyzing..." : "Run Auto Edit"}
+        </button>
+      </div>
+
+      {/* AI features */}
+      <div className="space-y-2.5">
+        <h3 className="text-[10px] text-zinc-500 uppercase tracking-wider font-medium">AI Features</h3>
+
+        <div className="flex items-center justify-between p-2 bg-zinc-800/30 rounded-lg">
+          <div className="flex items-center gap-2">
+            <Zap className="w-3 h-3 text-amber-400" />
+            <Label className="text-[11px] text-zinc-400">AI Upscale</Label>
+          </div>
+          <Switch checked={aiUpscale} onCheckedChange={(v) => set({ aiUpscale: v })} className="scale-75" />
+        </div>
+
+        <div className="flex items-center justify-between p-2 bg-zinc-800/30 rounded-lg">
+          <div className="flex items-center gap-2">
+            <Scan className="w-3 h-3 text-emerald-400" />
+            <Label className="text-[11px] text-zinc-400">Remove Background</Label>
+          </div>
+          <Switch checked={removeBg} onCheckedChange={(v) => set({ removeBg: v })} className="scale-75" />
+        </div>
+
+        <div className="flex items-center justify-between p-2 bg-zinc-800/30 rounded-lg">
+          <div className="flex items-center gap-2">
+            <UserRound className="w-3 h-3 text-rose-400" />
+            <Label className="text-[11px] text-zinc-400">Face Tracking</Label>
+          </div>
+          <Switch checked={trackFace} onCheckedChange={(v) => set({ trackFace: v })} className="scale-75" />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+
+┌──────────────────────────────────────────────────────────────
+│ FILE: src/components/editor/ExportPanel.tsx
+└──────────────────────────────────────────────────────────────
+
+import { useEditorStore } from "@/store/editorStore";
+import { Slider } from "@/components/ui/slider";
+import { Label } from "@/components/ui/label";
+import { Progress } from "@/components/ui/progress";
+import { Download, Film, Monitor, Smartphone, Clapperboard } from "lucide-react";
+
+const EXPORT_PRESETS = [
+  { name: "YouTube", icon: Monitor, resolution: "1080", fps: 30, bitrate: 8000 },
+  { name: "TikTok", icon: Smartphone, resolution: "1080", fps: 30, bitrate: 5000 },
+  { name: "Cinematic", icon: Clapperboard, resolution: "2160", fps: 24, bitrate: 20000 },
+  { name: "Fast", icon: Film, resolution: "720", fps: 30, bitrate: 3000 },
+];
+
+const RESOLUTIONS: Record<string, string> = {
+  "480": "480p (SD)",
+  "720": "720p (HD)",
+  "1080": "1080p (Full HD)",
+  "1440": "1440p (2K)",
+  "2160": "2160p (4K)",
+};
+
+export function ExportPanel() {
+  const { resolution, fps, bitrate, exporting, exportProgress, exportMode, set } = useEditorStore();
+
+  const applyPreset = (preset: typeof EXPORT_PRESETS[0]) => {
+    set({
+      resolution: preset.resolution,
+      fps: preset.fps,
+      bitrate: preset.bitrate,
+    });
+  };
+
+  const startExport = async () => {
+    set({ exporting: true, exportProgress: 0 });
+
+    // Simulate export progress (real FFmpeg.wasm would go here)
+    for (let i = 0; i <= 100; i += 2) {
+      await new Promise((r) => setTimeout(r, 100));
+      set({ exportProgress: i });
+    }
+
+    set({ exporting: false, exportProgress: 0 });
+  };
+
+  return (
+    <div className="flex flex-col gap-4 p-3">
+      {/* Header */}
+      <div className="flex items-center gap-2">
+        <Download className="w-3.5 h-3.5 text-emerald-400" />
+        <span className="text-xs font-semibold text-zinc-300 uppercase tracking-wider">Export</span>
+      </div>
+
+      {/* Quick presets */}
+      <div className="space-y-2">
+        <h3 className="text-[10px] text-zinc-500 uppercase tracking-wider font-medium">Presets</h3>
+        <div className="grid grid-cols-2 gap-1.5">
+          {EXPORT_PRESETS.map((preset) => {
+            const Icon = preset.icon;
+            const isActive = resolution === preset.resolution && fps === preset.fps;
+            return (
+              <button
+                key={preset.name}
+                type="button"
+                onClick={() => applyPreset(preset)}
+                className={`flex items-center gap-2 p-2.5 rounded-lg text-[11px] font-medium transition-all
+                  ${isActive
+                    ? "bg-emerald-500/15 text-emerald-300 border border-emerald-500/30"
+                    : "bg-zinc-800/50 text-zinc-400 hover:bg-zinc-800 border border-transparent"
+                  }`}
+              >
+                <Icon className="w-3.5 h-3.5" />
+                {preset.name}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Resolution */}
+      <div className="space-y-2">
+        <Label className="text-[10px] text-zinc-500 uppercase tracking-wider">Resolution</Label>
+        <div className="grid grid-cols-3 gap-1">
+          {Object.entries(RESOLUTIONS).map(([key, _label]) => (
+            <button
+              key={key}
+              type="button"
+              onClick={() => set({ resolution: key })}
+              className={`px-2 py-1.5 rounded text-[10px] font-medium transition-all
+                ${resolution === key
+                  ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/30"
+                  : "bg-zinc-800/50 text-zinc-400 hover:bg-zinc-800 border border-transparent"
+                }`}
+            >
+              {key}p
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* FPS */}
+      <div className="space-y-1.5">
+        <div className="flex items-center justify-between">
+          <Label className="text-[11px] text-zinc-400">Frame Rate</Label>
+          <span className="text-[10px] text-zinc-500 font-mono">{fps} FPS</span>
+        </div>
+        <Slider
+          value={[fps]}
+          min={24}
+          max={60}
+          step={1}
+          onValueChange={([v]) => set({ fps: v })}
+          className="[&_[data-slot=range]]:bg-emerald-500/60 [&_[data-slot=thumb]]:border-emerald-500 [&_[data-slot=thumb]]:h-3 [&_[data-slot=thumb]]:w-3"
+        />
+        <div className="flex justify-between text-[9px] text-zinc-600">
+          <span>24</span>
+          <span>30</span>
+          <span>60</span>
+        </div>
+      </div>
+
+      {/* Bitrate */}
+      <div className="space-y-1.5">
+        <div className="flex items-center justify-between">
+          <Label className="text-[11px] text-zinc-400">Bitrate</Label>
+          <span className="text-[10px] text-zinc-500 font-mono">{(bitrate / 1000).toFixed(1)} Mbps</span>
+        </div>
+        <Slider
+          value={[bitrate]}
+          min={1000}
+          max={30000}
+          step={500}
+          onValueChange={([v]) => set({ bitrate: v })}
+          className="[&_[data-slot=range]]:bg-emerald-500/60 [&_[data-slot=thumb]]:border-emerald-500 [&_[data-slot=thumb]]:h-3 [&_[data-slot=thumb]]:w-3"
+        />
+      </div>
+
+      {/* Export mode */}
+      <div className="space-y-2">
+        <Label className="text-[10px] text-zinc-500 uppercase tracking-wider">Mode</Label>
+        <div className="grid grid-cols-2 gap-1">
+          {["fast", "quality"].map((mode) => (
+            <button
+              key={mode}
+              type="button"
+              onClick={() => set({ exportMode: mode })}
+              className={`px-2 py-1.5 rounded text-[10px] font-medium capitalize transition-all
+                ${exportMode === mode
+                  ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/30"
+                  : "bg-zinc-800/50 text-zinc-400 hover:bg-zinc-800 border border-transparent"
+                }`}
+            >
+              {mode}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Export progress */}
+      {exporting && (
+        <div className="space-y-2 p-3 bg-emerald-500/5 rounded-lg border border-emerald-500/10">
+          <div className="flex items-center justify-between">
+            <span className="text-xs text-emerald-300 font-medium">Exporting...</span>
+            <span className="text-[10px] text-emerald-400 font-mono">{Math.round(exportProgress)}%</span>
+          </div>
+          <Progress value={exportProgress} className="h-1.5" />
+        </div>
+      )}
+
+      {/* Export button */}
+      <button
+        type="button"
+        onClick={startExport}
+        disabled={exporting}
+        className="w-full py-2.5 rounded-lg bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white text-xs font-semibold disabled:opacity-40 transition-all flex items-center justify-center gap-2"
+      >
+        <Download className="w-3.5 h-3.5" />
+        {exporting ? `Exporting ${Math.round(exportProgress)}%` : "Export Video"}
+      </button>
+    </div>
+  );
+}
+
+
+┌──────────────────────────────────────────────────────────────
+│ FILE: src/components/editor/MediaBin.tsx
+└──────────────────────────────────────────────────────────────
+
+import { useRef, useCallback } from "react";
+import { useEditorStore } from "@/store/editorStore";
+import type { MediaItem } from "@/store/editorStore";
+import { FolderOpen, Upload, Film, Trash2, Plus, Image } from "lucide-react";
+
+export function MediaBin() {
+  const { media, addMedia, set, addClipToTrack, videoSrc } = useEditorStore();
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  const handleFileUpload = useCallback(
+    (e: React.ChangeEvent<HTMLInputElement>) => {
+      const files = e.target.files;
+      if (!files) return;
+
+      const newItems: MediaItem[] = [];
+
+      for (const file of files) {
+        const url = URL.createObjectURL(file);
+        const id = `media-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+        const item: MediaItem = {
+          id,
+          url,
+          name: file.name,
+          type: file.type.startsWith("video") ? "video" : "image",
+        };
+        newItems.push(item);
+
+        // If it's the first video and nothing loaded yet, set it as main video
+        if (file.type.startsWith("video") && !videoSrc) {
+          set({ videoSrc: url, loading: true, loadingMessage: "Loading video..." });
+        }
+      }
+
+      addMedia(newItems);
+      if (inputRef.current) inputRef.current.value = "";
+    },
+    [addMedia, set, videoSrc],
+  );
+
+  const loadToPreview = useCallback(
+    (item: MediaItem) => {
+      if (item.type === "video") {
+        set({ videoSrc: item.url, loading: true, loadingMessage: "Loading video..." });
+      }
+    },
+    [set],
+  );
+
+  const addToTimeline = useCallback(
+    (item: MediaItem) => {
+      const store = useEditorStore.getState();
+      const duration = store.duration || 10;
+      const existingClips = store.tracks[0]?.clips || [];
+      const lastEnd = existingClips.reduce((max, c) => Math.max(max, c.end), 0);
+
+      addClipToTrack("track1", {
+        id: `clip-${Date.now()}`,
+        src: item.url,
+        name: item.name,
+        start: lastEnd,
+        end: Math.min(lastEnd + 5, duration),
+        effects: { brightness: 1, contrast: 1, saturation: 1, sharpness: 0, lut: "none" },
+        transition: { type: "none", duration: 0 },
+        keyframes: { brightness: [], contrast: [], saturation: [] },
+      });
+    },
+    [addClipToTrack],
+  );
+
+  const removeMedia = useCallback(
+    (id: string) => {
+      const store = useEditorStore.getState();
+      set({ media: store.media.filter((m) => m.id !== id) });
+    },
+    [set],
+  );
+
+  return (
+    <div className="flex flex-col gap-3 p-3">
+      {/* Header */}
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-2">
+          <FolderOpen className="w-3.5 h-3.5 text-rose-400" />
+          <span className="text-xs font-semibold text-zinc-300 uppercase tracking-wider">Media</span>
+          <span className="text-[10px] text-zinc-600">{media.length} files</span>
+        </div>
+      </div>
+
+      {/* Upload area */}
+      <input
+        ref={inputRef}
+        type="file"
+        accept="video/*,image/*"
+        multiple
+        className="hidden"
+        onChange={handleFileUpload}
+      />
+
+      <button
+        type="button"
+        onClick={() => inputRef.current?.click()}
+        className="w-full py-6 border-2 border-dashed border-zinc-700 hover:border-rose-500/40 rounded-lg flex flex-col items-center gap-2 text-zinc-500 hover:text-rose-400 transition-all bg-zinc-800/20 hover:bg-rose-500/5"
+      >
+        <Upload className="w-5 h-5" />
+        <span className="text-[11px] font-medium">Upload Media</span>
+        <span className="text-[9px] text-zinc-600">Video, Images</span>
+      </button>
+
+      {/* Media list */}
+      <div className="space-y-1 flex-1 overflow-y-auto min-h-0">
+        {media.map((item) => (
+          <div
+            key={item.id}
+            className="flex items-center gap-2 p-2 bg-zinc-800/30 rounded-lg hover:bg-zinc-800/50 transition-colors group"
+          >
+            {/* Thumbnail */}
+            <div className="w-10 h-10 rounded bg-zinc-700/50 flex items-center justify-center flex-shrink-0">
+              {item.type === "video" ? (
+                <Film className="w-4 h-4 text-zinc-500" />
+              ) : (
+                <Image className="w-4 h-4 text-zinc-500" />
+              )}
+            </div>
+
+            {/* Info */}
+            <div className="flex-1 min-w-0">
+              <p className="text-[11px] text-zinc-300 font-medium truncate">{item.name}</p>
+              <p className="text-[9px] text-zinc-500 uppercase">{item.type}</p>
+            </div>
+
+            {/* Actions */}
+            <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
+              <button
+                type="button"
+                onClick={() => loadToPreview(item)}
+                className="p-1 hover:bg-white/10 rounded text-zinc-400 hover:text-white"
+                title="Load to preview"
+              >
+                <Film className="w-3 h-3" />
+              </button>
+              <button
+                type="button"
+                onClick={() => addToTimeline(item)}
+                className="p-1 hover:bg-white/10 rounded text-zinc-400 hover:text-cyan-400"
+                title="Add to timeline"
+              >
+                <Plus className="w-3 h-3" />
+              </button>
+              <button
+                type="button"
+                onClick={() => removeMedia(item.id)}
+                className="p-1 hover:bg-red-500/20 rounded text-zinc-400 hover:text-red-400"
+                title="Remove"
+              >
+                <Trash2 className="w-3 h-3" />
+              </button>
+            </div>
+          </div>
+        ))}
+
+        {media.length === 0 && (
+          <div className="text-center py-6">
+            <p className="text-[11px] text-zinc-600">No media files yet</p>
+            <p className="text-[9px] text-zinc-700 mt-1">Upload videos and images to get started</p>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+
+┌──────────────────────────────────────────────────────────────
+│ FILE: src/components/editor/Waveform.tsx
+└──────────────────────────────────────────────────────────────
+
+import { useEffect, useRef, useState, useCallback } from "react";
+import { useEditorStore } from "@/store/editorStore";
+import { AudioLines } from "lucide-react";
+
+export function Waveform() {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const { videoSrc, duration, currentTime, set } = useEditorStore();
+  const [audioData, setAudioData] = useState<Float32Array | null>(null);
+
+  // Extract audio data from video
+  useEffect(() => {
+    if (!videoSrc) return;
+    const video = (window as any).__insightVideo as HTMLVideoElement | undefined;
+    if (!video) return;
+
+    const extractAudio = async () => {
+      try {
+        const audioCtx = new AudioContext();
+        const response = await fetch(videoSrc);
+        const buffer = await response.arrayBuffer();
+        const audioBuffer = await audioCtx.decodeAudioData(buffer);
+        const channelData = audioBuffer.getChannelData(0);
+        setAudioData(channelData);
+        audioCtx.close();
+      } catch {
+        // Audio extraction may fail for some formats — silently handle
+        setAudioData(null);
+      }
+    };
+
+    extractAudio();
+  }, [videoSrc]);
+
+  // Draw waveform
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas || !audioData) return;
+
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+
+    const w = canvas.width;
+    const h = canvas.height;
+
+    ctx.clearRect(0, 0, w, h);
+
+    // Background
+    ctx.fillStyle = "#18181b";
+    ctx.fillRect(0, 0, w, h);
+
+    // Draw waveform
+    const samplesPerPixel = Math.floor(audioData.length / w);
+    const mid = h / 2;
+
+    ctx.beginPath();
+    ctx.strokeStyle = "#06b6d4";
+    ctx.lineWidth = 1;
+    ctx.globalAlpha = 0.6;
+
+    for (let x = 0; x < w; x++) {
+      const start = x * samplesPerPixel;
+      let min = 0;
+      let max = 0;
+      for (let j = start; j < start + samplesPerPixel && j < audioData.length; j++) {
+        if (audioData[j] < min) min = audioData[j];
+        if (audioData[j] > max) max = audioData[j];
+      }
+
+      ctx.moveTo(x, mid + min * mid);
+      ctx.lineTo(x, mid + max * mid);
+    }
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+
+    // Playhead
+    if (duration > 0) {
+      const playheadX = (currentTime / duration) * w;
+      ctx.strokeStyle = "#22d3ee";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(playheadX, 0);
+      ctx.lineTo(playheadX, h);
+      ctx.stroke();
+    }
+  }, [audioData, currentTime, duration]);
+
+  const handleClick = useCallback(
+    (e: React.MouseEvent<HTMLCanvasElement>) => {
+      const canvas = canvasRef.current;
+      if (!canvas || !duration) return;
+
+      const rect = canvas.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const pct = x / rect.width;
+      const newTime = pct * duration;
+
+      set({ currentTime: newTime });
+      const video = (window as any).__insightVideo as HTMLVideoElement | undefined;
+      if (video) video.currentTime = newTime;
+    },
+    [duration, set],
+  );
+
+  return (
+    <div className="flex flex-col gap-1">
+      <div className="flex items-center gap-2 px-3 pt-2">
+        <AudioLines className="w-3 h-3 text-cyan-400" />
+        <span className="text-[10px] text-zinc-500 uppercase tracking-wider font-medium">Audio</span>
+      </div>
+      <div className="px-2 pb-2">
+        <canvas
+          ref={canvasRef}
+          width={800}
+          height={60}
+          className="w-full h-[40px] rounded cursor-pointer"
+          onClick={handleClick}
+        />
+        {!audioData && videoSrc && (
+          <p className="text-[9px] text-zinc-600 text-center mt-1">Loading audio waveform...</p>
+        )}
+        {!videoSrc && (
+          <div className="h-[40px] bg-zinc-800/40 rounded flex items-center justify-center">
+            <p className="text-[9px] text-zinc-600">No audio</p>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+
+┌──────────────────────────────────────────────────────────────
+│ FILE: src/components/editor/DebugPanel.tsx
+└──────────────────────────────────────────────────────────────
+
+import { useEffect, useState, useRef } from "react";
+import { useEditorStore } from "@/store/editorStore";
+import { Switch } from "@/components/ui/switch";
+import { Label } from "@/components/ui/label";
+import { Bug, X } from "lucide-react";
+
+export function DebugPanel() {
+  const { debugMode, set, performanceMode } = useEditorStore();
+  const [fps, setFps] = useState(0);
+  const [frameTime, setFrameTime] = useState(0);
+  const [mem, setMem] = useState(0);
+  const fpsHistory = useRef<number[]>([]);
+
+  useEffect(() => {
+    if (!debugMode) return;
+
+    let last = performance.now();
+    let count = 0;
+    let rafId: number;
+
+    function loop() {
+      const now = performance.now();
+      const delta = now - last;
+
+      count++;
+      fpsHistory.current.push(delta);
+      if (fpsHistory.current.length > 60) fpsHistory.current.shift();
+
+      if (delta >= 1000) {
+        setFps(count);
+        setFrameTime(delta / count);
+        count = 0;
+        last = now;
+
+        // Memory (Chrome)
+        const perf = performance as any;
+        if (perf.memory) {
+          setMem(Math.round(perf.memory.usedJSHeapSize / 1048576));
+        }
+      }
+
+      rafId = requestAnimationFrame(loop);
+    }
+
+    rafId = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(rafId);
+  }, [debugMode]);
+
+  if (!debugMode) return null;
+
+  return (
+    <div className="fixed top-3 right-3 w-52 bg-black/90 backdrop-blur-sm border border-cyan-500/20 rounded-lg text-[11px] z-50 shadow-lg shadow-black/50">
+      {/* Header */}
+      <div className="flex items-center justify-between px-3 py-2 border-b border-white/5">
+        <div className="flex items-center gap-1.5">
+          <Bug className="w-3 h-3 text-cyan-400" />
+          <span className="text-cyan-400 font-bold text-[10px] uppercase">Debug</span>
+        </div>
+        <button
+          type="button"
+          onClick={() => set({ debugMode: false })}
+          className="text-zinc-500 hover:text-white"
+        >
+          <X className="w-3 h-3" />
+        </button>
+      </div>
+
+      {/* Stats */}
+      <div className="px-3 py-2 space-y-1">
+        <div className="flex justify-between">
+          <span className="text-zinc-500">FPS</span>
+          <span className={fps > 25 ? "text-green-400" : fps > 15 ? "text-amber-400" : "text-red-400"}>
+            {fps}
+          </span>
+        </div>
+        <div className="flex justify-between">
+          <span className="text-zinc-500">Frame</span>
+          <span className="text-zinc-300">{frameTime.toFixed(1)}ms</span>
+        </div>
+        <div className="flex justify-between">
+          <span className="text-zinc-500">Memory</span>
+          <span className="text-zinc-300">{mem} MB</span>
+        </div>
+        <div className="flex justify-between">
+          <span className="text-zinc-500">Cores</span>
+          <span className="text-zinc-300">{navigator.hardwareConcurrency}</span>
+        </div>
+        <div className="flex justify-between">
+          <span className="text-zinc-500">Mode</span>
+          <span className="text-zinc-300 capitalize">{performanceMode}</span>
+        </div>
+      </div>
+
+      {/* FPS graph */}
+      <div className="px-3 pb-2">
+        <div className="flex items-end gap-px h-8 bg-zinc-900/50 rounded overflow-hidden">
+          {fpsHistory.current.map((v, i) => (
+            <div
+              key={`${i}-${v}`}
+              className="flex-1"
+              style={{
+                height: `${Math.min(100, (v / 50) * 100)}%`,
+                backgroundColor: v > 33 ? "#ef4444" : v > 20 ? "#f59e0b" : "#22c55e",
+              }}
+            />
+          ))}
+        </div>
+      </div>
+
+      {/* Toggles */}
+      <div className="px-3 pb-2 space-y-1.5 border-t border-white/5 pt-2">
+        <div className="flex items-center justify-between">
+          <Label className="text-[10px] text-zinc-400">Low Quality</Label>
+          <Switch
+            checked={performanceMode === "low"}
+            onCheckedChange={(v) => set({ performanceMode: v ? "low" : "high" })}
+            className="scale-[0.6]"
+          />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+
+┌──────────────────────────────────────────────────────────────
+│ FILE: src/pages/EditorPage.tsx
+└──────────────────────────────────────────────────────────────
+
+import { useCallback, useEffect, useRef } from "react";
+import { useEditorStore } from "@/store/editorStore";
+import { VideoPreview } from "@/components/editor/VideoPreview";
+import { Timeline } from "@/components/editor/Timeline";
+import { EffectsPanel } from "@/components/editor/EffectsPanel";
+import { ColorPanel } from "@/components/editor/ColorPanel";
+import { AIPanel } from "@/components/editor/AIPanel";
+import { ExportPanel } from "@/components/editor/ExportPanel";
+import { MediaBin } from "@/components/editor/MediaBin";
+import { Waveform } from "@/components/editor/Waveform";
+import { DebugPanel } from "@/components/editor/DebugPanel";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import {
+  Sparkles,
+  Palette,
+  Brain,
+  Download,
+  FolderOpen,
+  Bug,
+  Save,
+  Upload,
+
+
+} from "lucide-react";
+import { cn } from "@/lib/utils";
+import { useState } from "react";
+
+const PANELS = [
+  { id: 0, label: "Effects", icon: Sparkles, color: "text-amber-400" },
+  { id: 1, label: "Color", icon: Palette, color: "text-violet-400" },
+  { id: 2, label: "AI", icon: Brain, color: "text-cyan-400" },
+  { id: 3, label: "Export", icon: Download, color: "text-emerald-400" },
+  { id: 4, label: "Media", icon: FolderOpen, color: "text-rose-400" },
+];
+
+export function EditorPage() {
+  const { activePanel, set, debugMode, projectName } = useEditorStore();
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // Auto-save to localStorage
+  useEffect(() => {
+    const interval = setInterval(() => {
+      const state = useEditorStore.getState();
+      const saveData = {
+        brightness: state.brightness,
+        contrast: state.contrast,
+        saturation: state.saturation,
+        bloom: state.bloom,
+        grain: state.grain,
+        vignette: state.vignette,
+        glow: state.glow,
+        lut: state.lut,
+        upscale: state.upscale,
+        resolution: state.resolution,
+        fps: state.fps,
+        bitrate: state.bitrate,
+        color: state.color,
+        projectName: state.projectName,
+        tracks: state.tracks,
+      };
+      localStorage.setItem("insight-project", JSON.stringify(saveData));
+    }, 5000);
+    return () => clearInterval(interval);
+  }, []);
+
+  // Load auto-save on mount
+  useEffect(() => {
+    const saved = localStorage.getItem("insight-project");
+    if (saved) {
+      try {
+        const data = JSON.parse(saved);
+        set(data);
+      } catch {
+        // Ignore corrupt save data
+      }
+    }
+  }, [set]);
+
+  // Keyboard shortcuts
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => {
+      if (e.key === " " && e.target === document.body) {
+        e.preventDefault();
+        set({ isPlaying: !useEditorStore.getState().isPlaying });
+      }
+      if (e.key === "d" && e.ctrlKey) {
+        e.preventDefault();
+        set({ debugMode: !useEditorStore.getState().debugMode });
+      }
+    };
+    window.addEventListener("keydown", handler);
+    return () => window.removeEventListener("keydown", handler);
+  }, [set]);
+
+  const handleQuickUpload = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const url = URL.createObjectURL(file);
+    const store = useEditorStore.getState();
+    store.addMedia([{
+      id: `media-${Date.now()}`,
+      url,
+      name: file.name,
+      type: file.type.startsWith("video") ? "video" : "image",
+    }]);
+    if (file.type.startsWith("video")) {
+      set({ videoSrc: url, loading: true });
+    }
+    if (fileInputRef.current) fileInputRef.current.value = "";
+  }, [set]);
+
+  const panelContent = [
+    <EffectsPanel key="effects" />,
+    <ColorPanel key="color" />,
+    <AIPanel key="ai" />,
+    <ExportPanel key="export" />,
+    <MediaBin key="media" />,
+  ];
+
+  return (
+    <div className="h-screen w-screen flex flex-col bg-zinc-950 text-white overflow-hidden select-none">
+      {/* Top bar */}
+      <header className="flex items-center justify-between px-4 py-2 bg-zinc-900/80 border-b border-white/5 flex-shrink-0">
+        <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2">
+            <div className="w-6 h-6 rounded-md bg-gradient-to-br from-cyan-500 to-violet-500 flex items-center justify-center">
+              <span className="text-[10px] font-black text-white">PI</span>
+            </div>
+            <span className="text-sm font-bold text-zinc-200 tracking-tight">Project Insight</span>
+          </div>
+          <div className="h-4 w-px bg-zinc-700" />
+          <input
+            type="text"
+            value={projectName}
+            onChange={(e) => set({ projectName: e.target.value })}
+            className="text-xs text-zinc-400 bg-transparent border-none outline-none w-40 hover:text-zinc-300 focus:text-white"
+          />
+        </div>
+
+        <div className="flex items-center gap-2">
+          {/* Quick upload */}
+          <input ref={fileInputRef} type="file" accept="video/*" className="hidden" onChange={handleQuickUpload} />
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            className="flex items-center gap-1.5 px-3 py-1.5 bg-zinc-800 hover:bg-zinc-700 rounded-md text-[11px] text-zinc-400 hover:text-white transition-colors"
+          >
+            <Upload className="w-3 h-3" />
+            Upload
+          </button>
+
+          {/* Save */}
+          <button
+            type="button"
+            onClick={() => {
+              const state = useEditorStore.getState();
+              const data = JSON.stringify(state, null, 2);
+              const blob = new Blob([data], { type: "application/json" });
+              const url = URL.createObjectURL(blob);
+              const a = document.createElement("a");
+              a.href = url;
+              a.download = `${state.projectName || "project"}.json`;
+              a.click();
+              URL.revokeObjectURL(url);
+            }}
+            className="flex items-center gap-1.5 px-3 py-1.5 bg-zinc-800 hover:bg-zinc-700 rounded-md text-[11px] text-zinc-400 hover:text-white transition-colors"
+          >
+            <Save className="w-3 h-3" />
+            Save
+          </button>
+
+          {/* Debug toggle */}
+          <button
+            type="button"
+            onClick={() => set({ debugMode: !debugMode })}
+            className={cn(
+              "p-1.5 rounded-md transition-colors",
+              debugMode ? "bg-cyan-500/20 text-cyan-400" : "bg-zinc-800 text-zinc-500 hover:text-zinc-300",
+            )}
+          >
+            <Bug className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      </header>
+
+      {/* Main content */}
+      <div className="flex flex-1 min-h-0">
+        {/* Panel tab bar */}
+        <div className="flex flex-col bg-zinc-900/60 border-r border-white/5 py-2 gap-0.5 w-12 flex-shrink-0">
+          {PANELS.map((panel) => {
+            const Icon = panel.icon;
+            const isActive = activePanel === panel.id;
+            return (
+              <button
+                key={panel.id}
+                type="button"
+                onClick={() => {
+                  if (isActive && !sidebarCollapsed) {
+                    setSidebarCollapsed(true);
+                  } else {
+                    set({ activePanel: panel.id });
+                    setSidebarCollapsed(false);
+                  }
+                }}
+                className={cn(
+                  "flex flex-col items-center gap-0.5 py-2 mx-1 rounded-md transition-all",
+                  isActive && !sidebarCollapsed
+                    ? "bg-white/10"
+                    : "hover:bg-white/5",
+                )}
+              >
+                <Icon className={cn("w-4 h-4", isActive && !sidebarCollapsed ? panel.color : "text-zinc-500")} />
+                <span className={cn(
+                  "text-[8px] font-medium",
+                  isActive && !sidebarCollapsed ? "text-zinc-300" : "text-zinc-600",
+                )}>
+                  {panel.label}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Side panel */}
+        {!sidebarCollapsed && (
+          <div className="w-64 bg-zinc-900/40 border-r border-white/5 flex-shrink-0 flex flex-col min-h-0">
+            <ScrollArea className="flex-1">
+              {panelContent[activePanel]}
+            </ScrollArea>
+          </div>
+        )}
+
+        {/* Center content */}
+        <div className="flex-1 flex flex-col min-h-0 min-w-0">
+          {/* Video preview */}
+          <div className="flex-1 p-2 min-h-0">
+            <VideoPreview />
+          </div>
+
+          {/* Audio waveform */}
+          <Waveform />
+
+          {/* Timeline */}
+          <div className="h-44 flex-shrink-0 p-2 pt-0">
+            <Timeline />
+          </div>
+        </div>
+      </div>
+
+      {/* Debug overlay */}
+      <DebugPanel />
+
+      {/* Global error handler display */}
+      {useEditorStore.getState().loading && (
+        <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50">
+          <div className="bg-zinc-900 border border-white/10 rounded-xl px-8 py-6 flex flex-col items-center gap-3">
+            <div className="w-8 h-8 border-2 border-cyan-500 border-t-transparent rounded-full animate-spin" />
+            <span className="text-sm text-zinc-300">Loading...</span>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+
+┌──────────────────────────────────────────────────────────────
+│ FILE: src/pages/LandingPage.tsx
+└──────────────────────────────────────────────────────────────
+
+import { useNavigate } from "react-router-dom";
+import { Play, Sparkles, Layers, Zap, Brain, Download } from "lucide-react";
+
+export function LandingPage() {
+  const navigate = useNavigate();
+
+  return (
+    <div className="min-h-screen bg-zinc-950 text-white">
+      {/* Hero */}
+      <div className="relative overflow-hidden">
+        {/* Grid background */}
+        <div className="absolute inset-0 bg-[linear-gradient(rgba(255,255,255,0.02)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.02)_1px,transparent_1px)] bg-[size:60px_60px]" />
+        <div className="absolute inset-0 bg-gradient-to-b from-cyan-500/5 via-transparent to-transparent" />
+
+        <div className="relative max-w-4xl mx-auto px-6 pt-20 pb-24 text-center">
+          {/* Badge */}
+          <div className="inline-flex items-center gap-2 px-3 py-1 bg-cyan-500/10 border border-cyan-500/20 rounded-full mb-8">
+            <Zap className="w-3 h-3 text-cyan-400" />
+            <span className="text-[11px] text-cyan-300 font-medium">Browser-based • No install required</span>
+          </div>
+
+          {/* Logo */}
+          <div className="flex items-center justify-center gap-3 mb-6">
+            <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-cyan-500 to-violet-500 flex items-center justify-center shadow-lg shadow-cyan-500/20">
+              <span className="text-lg font-black text-white">PI</span>
+            </div>
+          </div>
+
+          <h1 className="text-5xl md:text-6xl font-black tracking-tight mb-4">
+            <span className="text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 via-white to-violet-400">
+              Project Insight
+            </span>
+          </h1>
+
+          <p className="text-lg text-zinc-400 max-w-xl mx-auto mb-10 leading-relaxed">
+            A professional video editor that runs entirely in your browser.
+            AI-powered editing, cinematic effects, multi-track timeline, and real-time rendering.
+          </p>
+
+          <div className="flex items-center justify-center gap-3">
+            <button
+              type="button"
+              onClick={() => navigate("/editor")}
+              className="flex items-center gap-2 px-8 py-3.5 bg-gradient-to-r from-cyan-600 to-violet-600 hover:from-cyan-500 hover:to-violet-500 rounded-xl text-sm font-bold shadow-lg shadow-cyan-500/20 transition-all hover:shadow-cyan-500/30 hover:scale-105"
+            >
+              <Play className="w-4 h-4" />
+              Open Editor
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate("/login")}
+              className="flex items-center gap-2 px-6 py-3.5 bg-zinc-800/80 hover:bg-zinc-800 rounded-xl text-sm font-medium text-zinc-300 border border-zinc-700 transition-all"
+            >
+              Sign In
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Features */}
+      <div className="max-w-5xl mx-auto px-6 pb-24">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+          <FeatureCard
+            icon={<Sparkles className="w-5 h-5 text-amber-400" />}
+            title="Cinematic Effects"
+            description="Bloom, film grain, vignette, LUTs, color grading, and real-time GPU shaders"
+            gradient="from-amber-500/10 to-orange-500/10"
+            border="border-amber-500/10"
+          />
+          <FeatureCard
+            icon={<Brain className="w-5 h-5 text-cyan-400" />}
+            title="AI Auto-Edit"
+            description="Scene detection, motion analysis, and intelligent clip selection with style presets"
+            gradient="from-cyan-500/10 to-blue-500/10"
+            border="border-cyan-500/10"
+          />
+          <FeatureCard
+            icon={<Layers className="w-5 h-5 text-violet-400" />}
+            title="Multi-Track Timeline"
+            description="Multiple tracks, transitions, keyframe animation, and audio waveform visualization"
+            gradient="from-violet-500/10 to-purple-500/10"
+            border="border-violet-500/10"
+          />
+          <FeatureCard
+            icon={<Download className="w-5 h-5 text-emerald-400" />}
+            title="Export Anywhere"
+            description="YouTube, TikTok, and Cinematic presets with custom resolution, FPS, and bitrate"
+            gradient="from-emerald-500/10 to-teal-500/10"
+            border="border-emerald-500/10"
+          />
+        </div>
+
+        {/* Tech stack */}
+        <div className="mt-16 text-center">
+          <p className="text-[11px] text-zinc-600 uppercase tracking-widest mb-4">Powered by</p>
+          <div className="flex items-center justify-center gap-6 flex-wrap">
+            {["React 19", "WebGL2", "Web Workers", "FFmpeg.wasm", "Canvas API", "Web Audio API"].map((tech) => (
+              <span key={tech} className="text-xs text-zinc-500 px-3 py-1.5 bg-zinc-900/50 rounded-md border border-zinc-800/50">
+                {tech}
+              </span>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function FeatureCard({
+  icon,
+  title,
+  description,
+  gradient,
+  border,
+}: {
+  icon: React.ReactNode;
+  title: string;
+  description: string;
+  gradient: string;
+  border: string;
+}) {
+  return (
+    <div className={`bg-gradient-to-br ${gradient} p-5 rounded-xl border ${border} hover:scale-[1.02] transition-transform`}>
+      <div className="mb-3">{icon}</div>
+      <h3 className="text-sm font-bold text-zinc-200 mb-1.5">{title}</h3>
+      <p className="text-[11px] text-zinc-500 leading-relaxed">{description}</p>
+    </div>
+  );
+}
+
+
+┌──────────────────────────────────────────────────────────────
+│ FILE: src/App.tsx
+└──────────────────────────────────────────────────────────────
+
+import { Navigate, Route, Routes } from "react-router-dom";
+import ErrorBoundary from "./components/ErrorBoundary";
+import { PublicLayout } from "./components/PublicLayout";
+import { PublicOnlyRoute } from "./components/PublicOnlyRoute";
+import { Toaster } from "./components/ui/sonner";
+import { ThemeProvider } from "./contexts/ThemeContext";
+import {
+  EditorPage,
+  LandingPage,
+  LoginPage,
+  SignupPage,
+} from "./pages";
+
+function App() {
+  return (
+    <ErrorBoundary>
+      <ThemeProvider defaultTheme="dark" switchable>
+        <Toaster />
+        <Routes>
+          <Route element={<PublicLayout />}>
+            <Route path="/" element={<LandingPage />} />
+            <Route element={<PublicOnlyRoute />}>
+              <Route path="/login" element={<LoginPage />} />
+              <Route path="/signup" element={<SignupPage />} />
+            </Route>
+          </Route>
+
+          {/* Editor — no auth required for now */}
+          <Route path="/editor" element={<EditorPage />} />
+
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </ThemeProvider>
+    </ErrorBoundary>
+  );
+}
+
+export default App;
+
+
+┌──────────────────────────────────────────────────────────────
+│ FILE: src/pages/index.ts
+└──────────────────────────────────────────────────────────────
+
+export { LandingPage } from "./LandingPage";
+export { LoginPage } from "./LoginPage";
+export { SignupPage } from "./SignupPage";
+export { DashboardPage } from "./DashboardPage";
+export { SettingsPage } from "./SettingsPage";
+export { EditorPage } from "./EditorPage";
+
+
+┌──────────────────────────────────────────────────────────────
+│ FILE: src/main.tsx
+└──────────────────────────────────────────────────────────────
+
+import { ConvexAuthProvider } from "@convex-dev/auth/react";
+import { ConvexReactClient } from "convex/react";
+import { StrictMode } from "react";
+import { createRoot } from "react-dom/client";
+import { BrowserRouter } from "react-router-dom";
+import App from "./App";
+import "./index.css";
+
+const convex = new ConvexReactClient(import.meta.env.VITE_CONVEX_URL as string);
+
+createRoot(document.getElementById("root")!).render(
+  <StrictMode>
+    <ConvexAuthProvider client={convex}>
+      <BrowserRouter>
+        <App />
+      </BrowserRouter>
+    </ConvexAuthProvider>
+  </StrictMode>,
+);
+
+
+┌──────────────────────────────────────────────────────────────
+│ FILE: src/index.css
+└──────────────────────────────────────────────────────────────
+
+@import "tailwindcss";
+@import "tw-animate-css";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
+  --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-info: var(--info);
+  --color-info-foreground: var(--info-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+}
+
+:root {
+  --sidebar-width: 16rem;
+  --sidebar-width-icon: 3rem;
+
+  --primary: var(--color-slate-900);
+  --primary-foreground: var(--color-white);
+  --sidebar-primary: var(--color-slate-900);
+  --sidebar-primary-foreground: var(--color-slate-50);
+
+  --success: var(--color-emerald-600);
+  --success-foreground: var(--color-white);
+  --warning: var(--color-amber-500);
+  --warning-foreground: var(--color-amber-950);
+  --info: var(--color-cyan-500);
+  --info-foreground: var(--color-white);
+
+  --chart-1: var(--color-teal-500);
+  --chart-2: var(--color-orange-500);
+  --chart-3: var(--color-cyan-500);
+  --chart-4: var(--color-rose-500);
+  --chart-5: var(--color-lime-500);
+
+  --radius: 0.625rem;
+  --background: oklch(0.985 0 0);
+  --foreground: oklch(0.15 0.01 260);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.15 0.01 260);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.15 0.01 260);
+  --secondary: oklch(0.96 0.005 260);
+  --secondary-foreground: oklch(0.3 0.01 260);
+  --muted: oklch(0.96 0.005 260);
+  --muted-foreground: oklch(0.45 0.015 260);
+  --accent: oklch(0.96 0.005 260);
+  --accent-foreground: oklch(0.15 0.01 260);
+  --destructive: oklch(0.55 0.22 25);
+  --destructive-foreground: oklch(0.985 0 0);
+  --border: oklch(0.92 0.005 260);
+  --input: oklch(0.92 0.005 260);
+  --ring: oklch(0.3 0.02 260);
+  --sidebar: oklch(0.98 0 0);
+  --sidebar-foreground: oklch(0.15 0.01 260);
+  --sidebar-accent: oklch(0.96 0.005 260);
+  --sidebar-accent-foreground: oklch(0.15 0.01 260);
+  --sidebar-border: oklch(0.92 0.005 260);
+  --sidebar-ring: oklch(0.3 0.02 260);
+}
+
+.dark {
+  --primary: var(--color-white);
+  --primary-foreground: var(--color-slate-900);
+  --sidebar-primary: var(--color-white);
+  --sidebar-primary-foreground: var(--color-slate-900);
+
+  --success: var(--color-emerald-400);
+  --success-foreground: var(--color-emerald-950);
+  --warning: var(--color-amber-400);
+  --warning-foreground: var(--color-amber-950);
+  --info: var(--color-cyan-400);
+  --info-foreground: var(--color-cyan-950);
+
+  --chart-1: var(--color-teal-400);
+  --chart-2: var(--color-orange-400);
+  --chart-3: var(--color-cyan-400);
+  --chart-4: var(--color-rose-400);
+  --chart-5: var(--color-lime-400);
+
+  --background: oklch(0.12 0.01 260);
+  --foreground: oklch(0.95 0.005 260);
+  --card: oklch(0.16 0.01 260);
+  --card-foreground: oklch(0.95 0.005 260);
+  --popover: oklch(0.16 0.01 260);
+  --popover-foreground: oklch(0.95 0.005 260);
+  --secondary: oklch(0.22 0.01 260);
+  --secondary-foreground: oklch(0.9 0.005 260);
+  --muted: oklch(0.22 0.01 260);
+  --muted-foreground: oklch(0.6 0.01 260);
+  --accent: oklch(0.22 0.01 260);
+  --accent-foreground: oklch(0.95 0.005 260);
+  --destructive: oklch(0.6 0.2 25);
+  --destructive-foreground: oklch(0.985 0 0);
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(1 0 0 / 12%);
+  --ring: oklch(0.9 0.01 260);
+  --sidebar: oklch(0.14 0.01 260);
+  --sidebar-foreground: oklch(0.95 0.005 260);
+  --sidebar-accent: oklch(0.22 0.01 260);
+  --sidebar-accent-foreground: oklch(0.95 0.005 260);
+  --sidebar-border: oklch(1 0 0 / 10%);
+  --sidebar-ring: oklch(0.9 0.01 260);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  [type="button"]:not(:disabled),
+  [type="submit"]:not(:disabled),
+  [type="reset"]:not(:disabled),
+  a[href],
+  select:not(:disabled),
+  input[type="checkbox"]:not(:disabled),
+  input[type="radio"]:not(:disabled) {
+    @apply cursor-pointer;
+  }
+}
+
+@layer components {
+  .container {
+    width: 100%;
+    margin-left: auto;
+    margin-right: auto;
+    padding-left: 1rem;
+    padding-right: 1rem;
+  }
+
+  .flex {
+    min-height: 0;
+    min-width: 0;
+  }
+
+  @media (min-width: 640px) {
+    .container {
+      padding-left: 1.5rem;
+      padding-right: 1.5rem;
+    }
+  }
+
+  @media (min-width: 1024px) {
+    .container {
+      padding-left: 2rem;
+      padding-right: 2rem;
+      max-width: 1280px;
+    }
+  }
+}
+
+
+┌──────────────────────────────────────────────────────────────
+│ FILE: package.json
+└──────────────────────────────────────────────────────────────
+
+{
+  "name": "convex-vite-starter",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "preview": "vite preview",
+    "check": "biome check .",
+    "format": "biome check --write .",
+    "lint": "biome lint .",
+    "typecheck": "tsc --noEmit",
+    "sync": "bunx convex dev --once",
+    "sync:build": "bunx convex dev --once && bun run build",
+    "logs": "bunx convex logs",
+    "logs:fetch": "bun run --bun scripts/logs.ts",
+    "test": "bun run --bun scripts/test.ts",
+    "test:auth": "bun run --bun scripts/auth.ts",
+    "test:demo": "bun run --bun scripts/demo-test.ts",
+    "screenshot": "bun run --bun scripts/screenshot.ts",
+    "env:get": "bunx convex env get",
+    "env:list": "bunx convex env list"
+  },
+  "dependencies": {
+    "@auth/core": "^0.37.4",
+    "@convex-dev/auth": "^0.0.90",
+    "@ffmpeg/ffmpeg": "^0.12.15",
+    "@ffmpeg/util": "^0.12.2",
+    "@hookform/resolvers": "^5.2.2",
+    "@radix-ui/react-accordion": "^1.2.12",
+    "@radix-ui/react-alert-dialog": "^1.1.15",
+    "@radix-ui/react-aspect-ratio": "^1.1.7",
+    "@radix-ui/react-avatar": "^1.1.10",
+    "@radix-ui/react-checkbox": "^1.3.3",
+    "@radix-ui/react-collapsible": "^1.1.12",
+    "@radix-ui/react-context-menu": "^2.2.16",
+    "@radix-ui/react-dialog": "^1.1.15",
+    "@radix-ui/react-dropdown-menu": "^2.1.16",
+    "@radix-ui/react-hover-card": "^1.1.15",
+    "@radix-ui/react-label": "^2.1.7",
+    "@radix-ui/react-menubar": "^1.1.16",
+    "@radix-ui/react-navigation-menu": "^1.2.14",
+    "@radix-ui/react-popover": "^1.1.15",
+    "@radix-ui/react-progress": "^1.1.7",
+    "@radix-ui/react-radio-group": "^1.3.8",
+    "@radix-ui/react-scroll-area": "^1.2.10",
+    "@radix-ui/react-select": "^2.2.6",
+    "@radix-ui/react-separator": "^1.1.8",
+    "@radix-ui/react-slider": "^1.3.6",
+    "@radix-ui/react-slot": "^1.2.4",
+    "@radix-ui/react-switch": "^1.2.6",
+    "@radix-ui/react-tabs": "^1.1.13",
+    "@radix-ui/react-toggle": "^1.1.10",
+    "@radix-ui/react-toggle-group": "^1.1.11",
+    "@radix-ui/react-tooltip": "^1.2.8",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "cmdk": "^1.1.1",
+    "convex": "^1.31.2",
+    "date-fns": "^4.1.0",
+    "embla-carousel-react": "^8.6.0",
+    "framer-motion": "^12.23.22",
+    "input-otp": "^1.4.2",
+    "lucide-react": "^0.562.0",
+    "react": "^19.2.0",
+    "react-day-picker": "^9.11.1",
+    "react-dom": "^19.2.0",
+    "react-hook-form": "^7.64.0",
+    "react-resizable-panels": "^3.0.6",
+    "react-router-dom": "^7.11.0",
+    "recharts": "^2.15.2",
+    "sonner": "^2.0.7",
+    "tailwind-merge": "^3.3.1",
+    "vaul": "^1.1.2",
+    "zod": "^4.1.12",
+    "zustand": "^5.0.12"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.3.10",
+    "@playwright/test": "^1.57.0",
+    "@tailwindcss/typography": "^0.5.15",
+    "@tailwindcss/vite": "^4.1.3",
+    "@types/node": "^24.10.1",
+    "@types/react": "^19.2.5",
+    "@types/react-dom": "^19.2.3",
+    "@vitejs/plugin-react": "^5.1.1",
+    "autoprefixer": "^10.4.23",
+    "playwright": "^1.57.0",
+    "postcss": "^8.5.6",
+    "tailwindcss": "^4.1.18",
+    "tw-animate-css": "^1.4.0",
+    "typescript": "~5.9.3",
+    "vite": "^7.2.4"
+  }
+}
+
+
+┌──────────────────────────────────────────────────────────────
+│ FILE: vite.config.ts
+└──────────────────────────────────────────────────────────────
+
+import tailwindcss from "@tailwindcss/vite";
+import react from "@vitejs/plugin-react";
+import path from "path";
+import { defineConfig } from "vite";
+
+export default defineConfig({
+  plugins: [react(), tailwindcss()],
+  resolve: {
+    alias: {
+      "@": path.resolve(import.meta.dirname, "src"),
+    },
+  },
+});
+
+
+┌──────────────────────────────────────────────────────────────
+│ FILE: tsconfig.json
+└──────────────────────────────────────────────────────────────
+
+{
+  "compilerOptions": {
+    "baseUrl": ".",
+    "paths": {
+      "@/*": ["./src/*"]
+    }
+  },
+  "files": [],
+  "references": [
+    { "path": "./tsconfig.app.json" },
+    { "path": "./tsconfig.node.json" }
+  ]
+}
+
